@@ -31,7 +31,7 @@ export const commands: RESTPostAPIApplicationCommandsJSONBody[] = [
   },
   {
     name: "playlist",
-    description: "Add a Spotify playlist to the queue (first 100 tracks)",
+    description: "Add a Spotify playlist to the queue",
     options: [
       {
         name: "query",

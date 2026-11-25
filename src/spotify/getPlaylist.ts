@@ -1,74 +1,73 @@
 import { getAccessToken } from "./auth.js";
 
-// --- response types (only the fields we consume) ---
-
-type SpotifyArtist = {
-  name: string;
-};
-
+type SpotifyArtist = { name: string };
 type SpotifyTrack = {
-  name: string; // the music title
+  name: string;
   artists: SpotifyArtist[];
   album: { name: string };
   duration_ms: number;
   external_urls: { spotify: string };
-  uri: string; // e.g. "spotify:track:..."
+  uri: string;
 };
-
 type PlaylistTrackItem = {
   is_local: boolean;
-  // null if the item is unavailable/removed
   track: SpotifyTrack | null;
 };
-
+type PlaylistTracksPage = {
+  items: PlaylistTrackItem[];
+  next: string | null;
+};
 export type SpotifyPlaylist = {
   name: string;
-  owner: {
-    display_name: string | null;
-  };
-  tracks: {
-    items: PlaylistTrackItem[];
-  };
+  owner: { display_name: string | null };
+  tracks: { items: PlaylistTrackItem[] };
 };
-
-// all types that can be passed to spotify get playlist endpoint
-// only use playlist id and fields for now
 type PlaylistsParams = {
   playlistId: string;
-  market?: string;
-  // filter the api call to prevent a large pile of data
   fields?: string;
-  additional_types?: string;
 };
 
-const SPOTIFY_GET_PLAYLIST_ENDPOINT = "https://api.spotify.com/v1/playlists/";
+const SPOTIFY_API = "https://api.spotify.com/v1/";
 
 export const getPlaylist = async (
   params: PlaylistsParams,
 ): Promise<SpotifyPlaylist> => {
-  const { playlistId: id, fields } = params;
-
   const query = new URLSearchParams();
-  if (fields) query.set("fields", fields);
+  if (params.fields) query.set("fields", params.fields);
+  const url = `${SPOTIFY_API}playlists/${encodeURIComponent(params.playlistId)}${query.size ? `?${query}` : ""}`;
+  const data = await spotifyGet<
+    SpotifyPlaylist & { tracks: PlaylistTracksPage }
+  >(url);
+  const items = [...data.tracks.items];
+  let next = data.tracks.next;
 
-  const qs = query.toString();
-  const url = `${SPOTIFY_GET_PLAYLIST_ENDPOINT}${id}${qs ? `?${qs}` : ""}`;
+  while (next) {
+    const page = await spotifyGet<PlaylistTracksPage>(next);
+    items.push(...page.items);
+    next = page.next;
+  }
 
+  return { ...data, tracks: { items } };
+};
+
+async function spotifyGet<T>(url: string): Promise<T> {
+  const parsed = new URL(url);
+  if (
+    parsed.origin !== new URL(SPOTIFY_API).origin ||
+    !parsed.pathname.startsWith("/v1/")
+  ) {
+    throw new Error("Spotify returned an invalid playlist page URL");
+  }
   const token = await getAccessToken();
-  const res = await fetch(url, {
+  const res = await fetch(parsed, {
     method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { Authorization: `Bearer ${token}` },
   });
-
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(
       `Spotify playlist request failed: ${res.status} ${res.statusText} ${body}`.trim(),
     );
   }
-  const data = (await res.json()) as SpotifyPlaylist;
-
-  return data;
-};
+  return (await res.json()) as T;
+}

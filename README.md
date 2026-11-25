@@ -45,6 +45,7 @@ YTDL_BINARY=.venv/bin/yt-dlp
 # FFMPEG_BINARY=/usr/bin/ffmpeg
 MUSIC_CACHE_DIR=.cache/music
 MUSIC_CACHE_MAX_MB=2048
+MUSIC_QUEUE_FILE=.cache/queue.json
 ```
 
 `MUSIC_CACHE_MAX_MB` caps the size of the audio cache (default 2 GB, roughly
@@ -63,9 +64,9 @@ pnpm dev
 
 Guild slash commands are registered on startup. The prototype supports:
 
-- `/enqueue <query>` — resolve and cache a YouTube track
+- `/enqueue <query>` — resolve and cache a YouTube track; starts playback if idle (join a voice channel first)
 - `/dequeue <index>` — remove a track by its displayed playlist position
-- `/playlist <query>` — add a Spotify playlist (URL, URI, or id) to the queue; see the limit below
+- `/playlist <query>` — add a Spotify playlist (URL, URI, or id) to the queue
 - `/play` — join your current voice channel and play the queue with auto-next
 - `/pause` — toggle pause and resume
 - `/next` — play the next track
@@ -74,7 +75,7 @@ Guild slash commands are registered on startup. The prototype supports:
 - `/loop` — toggle looping the current track
 - `/shuffle` — shuffle tracks after the current position
 
-The queue is in memory and is lost when the process exits. Downloaded audio remains in `MUSIC_CACHE_DIR`.
+The queue and current track position are saved to `MUSIC_QUEUE_FILE` (default `.cache/queue.json`). After a process restart, the bot restores the queue but stays disconnected; use `/play` to resume the saved current track from its beginning. Downloaded audio remains in `MUSIC_CACHE_DIR`.
 
 ## Roadmap
 
@@ -91,13 +92,8 @@ The queue is in memory and is lost when the process exits. Downloaded audio rema
 - [x] Accept a Spotify playlist URL
 - [x] Resolve each Spotify track through its song and artist names
 - [x] Enqueue all resolved tracks
-- [ ] Support playlists longer than 100 tracks (pagination)
-
-> [!NOTE]
-> The Spotify Web API returns at most **100 tracks** per playlist request, so
-> `/playlist` currently enqueues only the first 100 tracks. Longer playlists are
-> silently truncated. Supporting the full playlist means following the
-> `tracks.next` cursor and requesting each subsequent page until it is `null`.
+- [x] Support playlists longer than 100 tracks (pagination)
+- [x] Report completion, skipped tracks, and cancellation in the import reply
 
 ### 3. Multiple voice channels
 

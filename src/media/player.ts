@@ -7,12 +7,28 @@ export interface MediaItem {
 }
 
 export class Player {
-  readonly #items: MediaItem[] = [];
+  readonly #items: MediaItem[];
   #currentIndex: number | undefined;
+
+  constructor(
+    initialItems: MediaItem[] = [],
+    currentIndex: number | undefined = initialItems.length ? 0 : undefined,
+    private readonly onChange: () => void = () => {},
+  ) {
+    this.#items = [...initialItems];
+    this.#currentIndex = currentIndex;
+  }
+
+  restore(items: MediaItem[], currentIndex: number | undefined): void {
+    this.#items.length = 0;
+    for (const item of items) this.#items.push(item);
+    this.#currentIndex = currentIndex;
+  }
 
   enqueue(item: MediaItem): void {
     this.#items.push(item);
     this.#currentIndex ??= 0;
+    this.onChange();
   }
 
   current(): MediaItem {
@@ -39,6 +55,7 @@ export class Player {
     }
 
     this.#currentIndex = nextIndex;
+    this.onChange();
     return this.current();
   }
 
@@ -48,6 +65,7 @@ export class Player {
     }
 
     this.#currentIndex -= 1;
+    this.onChange();
     return this.current();
   }
 
@@ -77,6 +95,7 @@ export class Player {
       this.#currentIndex = this.#items.length - 1;
     }
 
+    this.onChange();
     return { removed, wasCurrent, successor };
   }
 
@@ -84,6 +103,7 @@ export class Player {
     const count = this.#items.length;
     this.#items.length = 0;
     this.#currentIndex = undefined;
+    this.onChange();
     return count;
   }
 
@@ -109,6 +129,7 @@ export class Player {
       this.#items[randomIndex] = item;
     }
 
+    if (count > 1) this.onChange();
     return count;
   }
 

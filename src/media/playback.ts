@@ -20,6 +20,7 @@ export class Playback {
   #connection: VoiceConnection | undefined;
   #guild: Guild | undefined;
   #active = false;
+  #starting = false;
   #loop = false;
 
   constructor(private readonly queue: Player) {
@@ -31,6 +32,10 @@ export class Playback {
     this.#audioPlayer.on("error", (error) => {
       console.error("[playback] audio player error", error);
     });
+  }
+
+  isActive(): boolean {
+    return this.#active || this.#starting;
   }
 
   async start(guild: Guild, channelId: Snowflake): Promise<MediaItem> {
@@ -47,6 +52,7 @@ export class Playback {
       selfDeaf: true,
     });
     const connection = this.#connection;
+    this.#starting = true;
 
     connection.on("stateChange", (oldState, newState) => {
       console.info(
@@ -73,6 +79,7 @@ export class Playback {
 
     console.info(`[voice] ready guild=${guild.id} channel=${channelId}`);
     connection.subscribe(this.#audioPlayer);
+    this.#starting = false;
     this.#active = true;
     this.play(item);
     return item;
@@ -156,6 +163,10 @@ export class Playback {
     return item;
   }
 
+  stop(): void {
+    this.disconnect("process stopping");
+  }
+
   clear(): number {
     const count = this.queue.clear();
     this.#loop = false;
@@ -202,6 +213,7 @@ export class Playback {
 
   private disconnect(reason: string): void {
     this.#active = false;
+    this.#starting = false;
     this.#audioPlayer.stop(true);
 
     if (this.#connection) {

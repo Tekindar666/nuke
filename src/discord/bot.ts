@@ -10,13 +10,16 @@ import { commands } from "./commands.js";
 import { getPlaylist } from "../spotify/getPlaylist.js";
 import { parsePlaylistId } from "../spotify/parsePlaylistId.js";
 import { Playback } from "../media/playback.js";
+import { enqueueAndStartIfIdle } from "../media/queueActions.js";
 import { Player } from "../media/player.js";
+import { QueueStore } from "../media/queueStore.js";
 import { YtDlp } from "../media/downloader.js";
 
 interface BotOptions {
   token: string;
   applicationId: string;
   guildId: string;
+  queueFile: string;
   downloader: YtDlp;
 }
 
@@ -31,12 +34,24 @@ export class Bot {
   readonly #client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
   });
-  readonly #queue = new Player();
-  readonly #playback = new Playback(this.#queue);
+  readonly #queue: Player;
+  readonly #playback: Playback;
+  readonly #queueStore: QueueStore;
   // bumped to cancel an in-flight background playlist fill
   #playlistFillId = 0;
 
   constructor(private readonly options: BotOptions) {
+    this.#queueStore = new QueueStore(options.queueFile);
+    this.#queue = new Player([], undefined, () => {
+      void this.#queueStore.save({
+        items: [...this.#queue.items()],
+        currentIndex: this.#queue.currentIndex(),
+      }).catch((error: unknown) => {
+        console.error("[queue] failed to persist state", error);
+      });
+    });
+    this.#playback = new Playback(this.#queue);
+
     this.#client.on("interactionCreate", (interaction) => {
       if (interaction.isChatInputCommand()) {
         void this.handleCommand(interaction);
@@ -60,6 +75,14 @@ export class Bot {
   }
 
   async start(): Promise<void> {
+    const savedQueue = await this.#queueStore.load();
+    if (savedQueue) {
+      this.#queue.restore(savedQueue.items, savedQueue.currentIndex);
+      console.info(
+        `[queue] restored tracks=${savedQueue.items.length} current=${savedQueue.currentIndex ?? "none"}`,
+      );
+    }
+
     console.info(
       `[discord] registering commands guild=${this.options.guildId}`,
     );
@@ -74,6 +97,12 @@ export class Bot {
 
     console.info("[discord] connecting");
     await this.#client.login(this.options.token);
+  }
+
+  async stop(): Promise<void> {
+    this.#playback.stop();
+    await this.#queueStore.flush();
+    this.#client.destroy();
   }
 
   private async handleCommand(
@@ -139,8 +168,18 @@ export class Bot {
       `[enqueue] requested user=${interaction.user.id} query=${JSON.stringify(query)}`,
     );
 
+    const shouldStart = !this.#playback.isActive();
+    const voice = shouldStart ? await this.getCallerVoice(interaction) : undefined;
     const item = await this.options.downloader.downloadAudio(query);
-    this.#queue.enqueue(item);
+    const started = await enqueueAndStartIfIdle(
+      this.#queue,
+      item,
+      () => this.#playback.isActive(),
+      async () => {
+        if (!voice) throw new Error("join a voice channel first");
+        await this.#playback.start(voice.guild, voice.channelId);
+      },
+    );
     console.info(
       `[enqueue] queued id=${item.id} title=${JSON.stringify(item.title)} position=${this.#queue.items().length}`,
     );
@@ -154,7 +193,9 @@ export class Bot {
       })
       .join("\n");
 
-    await interaction.editReply(`Queued: ${item.title}\n\n${playlist}`);
+    await interaction.editReply(
+      `${started ? "Started playing" : "Queued"}: ${item.title}\n\n${playlist}`,
+    );
   }
 
   private async dequeue(
@@ -182,7 +223,7 @@ export class Bot {
     const data = await getPlaylist({
       playlistId,
       // only pull what we need to display and build a search query
-      fields: "name,owner(display_name),tracks.items(track(name,artists(name)))",
+      fields: "name,owner(display_name),tracks(items(track(name,artists(name))),next)",
     });
 
     // ordered playable tracks (skip null tracks): display title + search terms
@@ -210,7 +251,9 @@ export class Bot {
         data.name,
       )} tracks=${tracks.length}`,
     );
-    await interaction.editReply(renderPlaylistReply(data.name, tracks));
+    await interaction.editReply(
+      renderPlaylistReply(data.name, tracks, !this.#playback.isActive()),
+    );
 
     // Start a cancellable background fill that keeps a rolling buffer of
     // downloaded tracks ahead of the play head.
@@ -220,6 +263,7 @@ export class Bot {
       tracks.map((t) => t.terms),
       data.name,
       playlistId,
+      interaction,
     ).catch((error: unknown) => {
       console.error(`[playlist] background failed id=${playlistId}`, error);
     });
@@ -233,15 +277,26 @@ export class Bot {
     terms: string[],
     playlistName: string,
     playlistId: string,
+    interaction: ChatInputCommandInteraction,
   ): Promise<void> {
     let added = 0;
     let skipped = 0;
     for (const term of terms) {
       // wait until the buffer has room (or this fill is cancelled)
-      if (!(await this.waitForBufferSpace(fillId))) return;
+      if (!(await this.waitForBufferSpace(fillId))) {
+        await interaction.editReply(
+          `Import of **${playlistName}** cancelled by a newer playlist import. Added ${added}; skipped ${skipped}.`,
+        );
+        return;
+      }
       try {
         const item = await this.options.downloader.downloadAudio(term);
-        if (fillId !== this.#playlistFillId) return; // cancelled mid-download
+        if (fillId !== this.#playlistFillId) {
+          await interaction.editReply(
+            `Import of **${playlistName}** cancelled by a newer playlist import. Added ${added}; skipped ${skipped}.`,
+          );
+          return;
+        }
         this.#queue.enqueue(item);
         added += 1;
       } catch (error) {
@@ -257,6 +312,9 @@ export class Bot {
       `[playlist] background done id=${playlistId} name=${JSON.stringify(
         playlistName,
       )} added=${added} skipped=${skipped}`,
+    );
+    await interaction.editReply(
+      `Imported **${playlistName}**: added ${added}, skipped ${skipped}.`,
     );
   }
 
@@ -278,15 +336,27 @@ export class Bot {
       throw new Error("this command only works in the configured server");
     }
 
-    const member = await interaction.guild.members.fetch(interaction.user.id);
-    const channel = member.voice.channel;
-    if (!channel) {
-      throw new Error("join a voice channel first");
-    }
+    const { guild, channelId } = await this.getCallerVoice(interaction);
 
     await interaction.deferReply();
-    const item = await this.#playback.start(interaction.guild, channel.id);
+    const item = await this.#playback.start(guild, channelId);
     await interaction.editReply(`Playing: ${item.title}`);
+  }
+
+  private async getCallerVoice(
+    interaction: ChatInputCommandInteraction,
+  ): Promise<{
+    guild: NonNullable<ChatInputCommandInteraction["guild"]>;
+    channelId: string;
+  }> {
+    if (interaction.guildId !== this.options.guildId || !interaction.guild) {
+      throw new Error("this command only works in the configured server");
+    }
+
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+    const channel = member.voice.channel;
+    if (!channel) throw new Error("join a voice channel first");
+    return { guild: interaction.guild, channelId: channel.id };
   }
 
   private async pause(interaction: ChatInputCommandInteraction): Promise<void> {
@@ -339,10 +409,14 @@ function sleep(ms: number): Promise<void> {
 function renderPlaylistReply(
   name: string,
   tracks: { title: string }[],
+  waitingForPlayback: boolean,
 ): string {
+  const status = waitingForPlayback
+    ? "download buffer pauses when full; use /play to continue"
+    : "downloading…";
   const header = `**${name}** — ${tracks.length} track${
     tracks.length === 1 ? "" : "s"
-  } (downloading…)`;
+  } (${status})`;
   const lines = tracks
     .slice(0, MAX_LISTED)
     .map((track, index) => `${index + 1}. ${track.title}`);
