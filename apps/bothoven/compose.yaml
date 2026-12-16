@@ -1,0 +1,22 @@
+name: bothoven
+
+services:
+  bot:
+    build: .
+    image: bothoven:local
+    restart: unless-stopped
+    env_file: .env
+    # These override the host paths in .env with the paths inside the image.
+    environment:
+      YTDL_BINARY: /app/.venv/bin/yt-dlp
+      FFMPEG_BINARY: /usr/bin/ffmpeg
+      MUSIC_CACHE_DIR: /cache/music
+      MUSIC_QUEUE_FILE: /cache/queue.json
+    volumes:
+      - cache:/cache
+
+volumes:
+  # Downloaded audio and the saved queue. Re-downloadable, so not worth USB space.
+  cache:
+    labels:
+      nuke.backup: "false"
