@@ -12,6 +12,8 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 
 - Every source returns the same shape: `Heatmap{Daily []Daily, Source, LastSync}`, `Daily{Date "YYYY-MM-DD", Activity int}`.
 - Fetchers translate the source's API shape into `Heatmap`. Source-specific types stay in the fetcher's file.
+- Fetchers may return sparse data (only active days, e.g. LeetCode). The renderer owns the date range and fills missing days with 0.
+- Activity per source: GitHub contributions, LeetCode submissions, OpenGym minutes trained (workouts without times count as 1).
 - `main` reads config from env and registers fetchers as closures in `map[string]func() (Heatmap, error)`.
 - One route, `GET /heatmap/{source}`, looks up the fetcher. Unknown source → 404, fetch error → 502 (log details, generic message to client).
 - Renderer turns counts into color levels. Fetchers and cache store raw counts only.
@@ -23,6 +25,8 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `heatmap.go`: shared types + `handleHeatmap`
 - `graphql.go`: generic GraphQL request/response types (shared by GitHub and LeetCode)
 - `github.go`: GitHub GraphQL fetcher
+- `leetcode.go`: LeetCode GraphQL fetcher (unofficial API, no auth)
+- `opengym.go`: OpenGym REST fetcher (`GET /api/token/data`, scoped `ogt_` token with `workouts: view`)
 
 ## Run
 
@@ -31,4 +35,4 @@ go run .                                # from apps/dash, so .env is found
 curl localhost:8080/heatmap/github
 ```
 
-Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, optional `PORT` (default 8080).
+Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080).

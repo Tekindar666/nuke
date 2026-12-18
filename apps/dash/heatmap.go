@@ -20,7 +20,7 @@ type Heatmap struct {
 	LastSync time.Time
 }
 
-func handleHeatmap(fetchers map[string]func() (Heatmap, error)) http.HandlerFunc {
+func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		source := r.PathValue("source")
 
@@ -30,16 +30,37 @@ func handleHeatmap(fetchers map[string]func() (Heatmap, error)) http.HandlerFunc
 			return
 		}
 
+		cachedMap, hasCache := cache.Get(source)
+		if hasCache && time.Since(cachedMap.LastSync) < 24*time.Hour {
+			log.Printf("heatmap %s: cache hit (synced %s ago)", source, time.Since(cachedMap.LastSync).Round(time.Second))
+			writeHeatmap(w, cachedMap)
+			return
+		}
+
 		heatmap, err := fetch()
 		if err != nil {
+			if hasCache {
+				log.Printf("heatmap %s: %v (serving stale, synced %s ago)", source, err, time.Since(cachedMap.LastSync).Round(time.Second))
+				writeHeatmap(w, cachedMap)
+				return
+			}
 			log.Printf("heatmap %s: %v", source, err)
 			http.Error(w, "failed to fetch heatmap", http.StatusBadGateway)
 			return
 		}
 
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(heatmap); err != nil {
-			log.Printf("heatmap %s: encode: %v", source, err)
+		err = cache.Set(source, heatmap)
+		if err != nil {
+			log.Printf("heatmap %s: %v", source, err)
 		}
+
+		writeHeatmap(w, heatmap)
+	}
+}
+
+func writeHeatmap(w http.ResponseWriter, h Heatmap) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(h); err != nil {
+		log.Printf("heatmap %s: encode: %v", h.Source, err)
 	}
 }
