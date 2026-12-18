@@ -7,7 +7,8 @@
 - [x] cache all results
 - [x] build frontend in htmx
 - [x] deploy to homelab (docker + tailscale, https://tekindar.tail14cac9.ts.net:10000)
-- [ ] service monitors
+- [x] docker status sidebar (every container, name + status dot)
+- [ ] rex status in the sidebar (rex is a host systemd user service with only a unix socket at /run/user/1000/rex/server.sock)
 - [ ] refresh cooldown should also back off after failed fetches
 - [ ] share GraphQL request code between github and leetcode
 - [ ] one root compose for the homelab (TEK-44)

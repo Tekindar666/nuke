@@ -1,0 +1,16 @@
+{{define "docker"}}
+<ul class="containers">
+  {{- range .}}
+  <li>
+    <span class="name" title="{{.Name}}">{{.Name}}</span>
+    <span class="dot" data-color="{{.Color}}" role="img" aria-label="{{.Status}}" title="{{.Status}}"></span>
+  </li>
+  {{- else}}
+  <li class="meta">No containers</li>
+  {{- end}}
+</ul>
+{{end}}
+
+{{define "docker-error"}}
+<p class="meta error">Docker unavailable</p>
+{{end}}

@@ -6,6 +6,9 @@
   --card: light-dark(#f6f8fa, #161b22);
   --border: light-dark(#d1d9e0, #3d444d);
   --cell-empty: light-dark(#e6e9ed, #262c34);
+  --green: light-dark(#1a7f37, #3fb950);
+  --yellow: light-dark(#bf8700, #d29922);
+  --red: light-dark(#d1242f, #f85149);
   --gap: 3px;
   font-family: system-ui, sans-serif;
 }
@@ -16,12 +19,29 @@ body {
   color: var(--fg);
 }
 
-main {
-  max-width: 48rem;
+.layout {
+  max-width: 64rem;
   margin: 0 auto;
   padding: 2rem 1rem;
   display: grid;
   gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (width >= 48rem) {
+  .layout {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    align-items: start;
+  }
+  .layout h1 {
+    grid-column: 1 / -1;
+  }
+}
+
+main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
 }
 
 h1 {
@@ -74,6 +94,39 @@ h1 {
 .cell[data-level="3"] { background: color-mix(in oklab, var(--accent) 80%, var(--cell-empty)); }
 .cell[data-level="4"] { background: var(--accent); }
 
+.containers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.containers li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.containers .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.dot[data-color="green"] { background: var(--green); }
+.dot[data-color="yellow"] { background: var(--yellow); }
+
 .meta {
   color: var(--muted);
   font-size: 0.8rem;
@@ -96,5 +149,8 @@ button[disabled] {
   }
   .cell:not([data-level="0"]) {
     background: Highlight;
+  }
+  .dot {
+    forced-color-adjust: none;
   }
 }
