@@ -20,7 +20,7 @@ type Heatmap struct {
 	LastSync time.Time
 }
 
-func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache) http.HandlerFunc {
+func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache, maxAge time.Duration) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		source := r.PathValue("source")
 
@@ -31,7 +31,7 @@ func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache) ht
 		}
 
 		cachedMap, hasCache := cache.Get(source)
-		if hasCache && time.Since(cachedMap.LastSync) < 24*time.Hour {
+		if hasCache && time.Since(cachedMap.LastSync) < maxAge {
 			log.Printf("heatmap %s: cache hit (synced %s ago)", source, time.Since(cachedMap.LastSync).Round(time.Second))
 			writeHeatmap(w, cachedMap)
 			return
