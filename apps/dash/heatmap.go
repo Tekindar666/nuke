@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"log"
 	"net/http"
 	"time"
@@ -45,7 +44,7 @@ func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache, ma
 				return
 			}
 			log.Printf("heatmap %s: %v", source, err)
-			http.Error(w, "failed to fetch heatmap", http.StatusBadGateway)
+			writeHeatmapError(w, source)
 			return
 		}
 
@@ -55,12 +54,5 @@ func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache, ma
 		}
 
 		writeHeatmap(w, heatmap)
-	}
-}
-
-func writeHeatmap(w http.ResponseWriter, h Heatmap) {
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(h); err != nil {
-		log.Printf("heatmap %s: encode: %v", h.Source, err)
 	}
 }

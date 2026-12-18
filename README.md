@@ -5,6 +5,7 @@ Everything that runs on the homelab machine.
 ```
 apps/        my own code (source + Dockerfile + compose.yaml)
   bothoven/  Discord music bot
+  dash/      personal dashboard   https://tekindar.tail14cac9.ts.net:10000
 services/    other people's software, config only
   vaultwarden/  password manager   https://tekindar.tail14cac9.ts.net
   opengym/      gym tracker         https://tekindar.tail14cac9.ts.net:8443
@@ -23,12 +24,14 @@ docker compose logs -f
 docker compose pull && docker compose up -d   # update image
 ```
 
-bothoven is built locally:
+bothoven and dash are built locally:
 
 ```bash
-cd apps/bothoven
+cd apps/bothoven            # or apps/dash
 docker compose up -d --build
 ```
+
+dash joins openGym's Docker network, so start openGym first.
 
 yt-dlp breaks when YouTube changes. To update it:
 `uv lock --upgrade-package yt-dlp`, then rebuild.
@@ -63,5 +66,5 @@ Archives contain secrets (vault keys, openGym session secret). Keep the drive sa
 4. Put each `.env` back from Vaultwarden (use the Bitwarden app's offline copy; the server isn't up yet).
 5. `scripts/restore.sh /run/media/$USER/<drive>/nuke-<date>`
    It only fills volumes that don't exist yet. It never overwrites.
-6. Start each service: `docker compose up -d` in each folder (vaultwarden first).
+6. Start each service: `docker compose up -d` in each folder (vaultwarden first, openGym before dash).
 7. `scripts/tailscale-serve.sh`

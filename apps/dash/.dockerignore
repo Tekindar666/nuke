@@ -1,0 +1,7 @@
+.env
+.env.*
+cache.json
+*.md
+compose.yaml
+Dockerfile
+.dockerignore

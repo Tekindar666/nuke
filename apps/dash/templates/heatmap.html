@@ -1,0 +1,12 @@
+{{define "heatmap"}}
+<div class="grid" role="img" aria-label="{{.Source.Title}}: {{.Total}} {{.Source.Unit}} in the last year">
+  {{- range .Weeks}}{{range .}}
+  <span class="cell" data-level="{{.Level}}" title="{{.Date}}: {{.Activity}} {{$.Source.Unit}}"></span>
+  {{- end}}{{end}}
+</div>
+<p class="meta">{{.Total}} {{.Source.Unit}} in the last year · synced {{.LastSync.Format "Jan 2, 15:04"}}</p>
+{{end}}
+
+{{define "heatmap-error"}}
+<p class="meta error">Couldn't load {{.Title}}. Try refresh later.</p>
+{{end}}

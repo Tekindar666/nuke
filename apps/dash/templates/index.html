@@ -1,0 +1,32 @@
+{{define "index"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Dashboard</h1>
+    {{range .}}
+    <section class="card" data-source="{{.ID}}" aria-labelledby="title-{{.ID}}">
+      <header>
+        <h2 id="title-{{.ID}}">{{.Title}}</h2>
+        <button type="button"
+                hx-post="/heatmap/{{.ID}}/refresh"
+                hx-target="#heatmap-{{.ID}}"
+                hx-disabled-elt="this">Refresh</button>
+      </header>
+      <div id="heatmap-{{.ID}}" hx-get="/heatmap/{{.ID}}" hx-trigger="load">
+        <p class="meta">Loading…</p>
+      </div>
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>
+{{end}}

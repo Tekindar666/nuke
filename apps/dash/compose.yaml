@@ -1,0 +1,32 @@
+name: dash
+
+services:
+  dash:
+    build: .
+    image: dash:local
+    restart: unless-stopped
+    env_file: .env
+    # These override the dev values in .env with the in-Docker ones.
+    environment:
+      # openGym's nginx service on the shared network; it proxies /api to its API.
+      OPENGYM_URL: http://web
+      TZ: America/Los_Angeles
+    ports:
+      - "127.0.0.1:8100:8080"
+    volumes:
+      - cache:/data
+    networks:
+      - default
+      - opengym
+
+networks:
+  # Joins openGym's network to reach it by name. Start openGym first. See TEK-44.
+  opengym:
+    name: opengym_default
+    external: true
+
+volumes:
+  # Heatmap cache. Re-fetchable, so not worth USB space.
+  cache:
+    labels:
+      nuke.backup: "false"

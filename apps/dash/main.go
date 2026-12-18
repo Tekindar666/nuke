@@ -31,13 +31,16 @@ func main() {
 		},
 	}
 
-	// cache for all kinds of heatmaps
-	cache := newCache("cache.json")
+	cachePath := os.Getenv("CACHE_PATH")
+	if cachePath == "" {
+		cachePath = "cache.json"
+	}
+	cache := newCache(cachePath)
+	http.HandleFunc("GET /{$}", handleIndex)
 	http.HandleFunc("GET /heatmap/{source}", handleHeatmap(fetchers, cache, 24*time.Hour))
 	http.HandleFunc("POST /heatmap/{source}/refresh", handleHeatmap(fetchers, cache, 10*time.Minute))
 
-	fs := http.FileServer(http.Dir("static/"))
-	http.Handle("/static/", http.StripPrefix("/static/", fs))
+	http.Handle("GET /static/", http.FileServerFS(staticFS))
 
 	port := os.Getenv("PORT")
 	if port == "" {
