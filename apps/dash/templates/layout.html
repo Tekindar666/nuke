@@ -1,0 +1,27 @@
+{{define "top"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
+  <title>{{.}}</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+  <div class="container" data-section="{{section}}">
+    <header class="header">
+      <nav class="pills" aria-label="Site">
+        <a href="/" {{if eq section "dash"}}aria-current="page"{{end}}>dash</a>
+        <a href="/projects" {{if eq section "projects"}}aria-current="page"{{end}}>projects</a>
+      </nav>
+    </header>
+{{end}}
+
+{{define "bottom"}}
+  </div>
+</body>
+</html>
+{{end}}

@@ -1,0 +1,21 @@
+{{define "new"}}{{template "top" "new project"}}
+<main>
+<h1>New project</h1>
+<form class="form" method="post" action="/projects/new">
+  <label>name <input name="name" value="{{.Name}}" required autofocus></label>
+  <label>status
+    <select name="status">
+      {{- range statuses}}
+      <option value="{{.}}" {{if eq . $.Status}}selected{{end}}>{{label .}}</option>
+      {{- end}}
+    </select>
+  </label>
+  <label>repo <input name="repo" type="url" value="{{.Repo}}" placeholder="https://github.com/…"></label>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <div class="actions">
+    <button class="button" type="submit">create</button>
+    <a class="link muted" href="/projects">cancel</a>
+  </div>
+</form>
+</main>
+{{template "bottom"}}{{end}}

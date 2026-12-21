@@ -1,0 +1,58 @@
+dash projects API
+
+Ed's project ideas. Each project has metadata and two markdown docs:
+- brief: Ed's plan (description, features, roadmap, goals). It says which work
+  is Ed's and which is for agents. Read it first. You may update it when Ed
+  asks or when the plan changes; keep his structure and wording.
+- progress: written by agents only, Ed doesn't see it in the web UI. Log what
+  you did, decisions, and what's next, so the next agent can continue.
+
+Base URL: http://127.0.0.1:8100 on the homelab machine,
+          https://tekindar.tail14cac9.ts.net:10000 elsewhere on the tailnet.
+  B=http://127.0.0.1:8100
+
+Statuses: idea, active, paused, done (finished, being maintained), archived.
+Slugs come from the name at creation (lowercase a-z, 0-9, "-") and never change.
+The slug "new" is reserved.
+Metadata is JSON. Docs are raw markdown bodies; send them with --data-binary
+(curl -d drops newlines). Writes are last-write-wins with no history, so read a
+doc right before you replace it.
+Errors are plain text: 400 bad input, 404 no such project, 409 slug taken.
+
+List (newest change first; optional ?status=active):
+  curl $B/api/projects
+  -> 200 [{"slug","name","status","repo","updated_at"}]
+
+Create (status defaults to idea, repo to "", brief to a template):
+  curl -X POST $B/api/projects -d '{"name":"My Idea","status":"idea","repo":"https://github.com/me/my-idea","brief":"## Description\n..."}'
+  -> 201 {"slug":"my-idea","name","status","repo","updated_at"}
+
+Get metadata plus both docs:
+  curl $B/api/projects/my-idea
+  -> 200 {"slug","name","status","repo","updated_at","brief","progress"}
+
+Update metadata (send any of name, status, repo):
+  curl -X PATCH $B/api/projects/my-idea -d '{"status":"active"}'
+  -> 200 metadata
+
+Delete (permanent):
+  curl -X DELETE $B/api/projects/my-idea
+  -> 204
+
+Brief:
+  curl $B/api/projects/my-idea/brief
+  curl -X PUT $B/api/projects/my-idea/brief --data-binary @brief.md
+  -> 204
+
+Progress:
+  curl $B/api/projects/my-idea/progress
+  curl -X PUT $B/api/projects/my-idea/progress --data-binary @progress.md
+  -> 204 (replaces the whole doc)
+
+Append a progress entry (the usual way to write progress):
+curl -X POST $B/api/projects/my-idea/progress --data-binary @- <<'EOF'
+Built the API. Next: web UI.
+EOF
+  -> 204
+  The server adds a "## YYYY-MM-DD HH:MM" heading (Pacific time) above the
+  entry. Don't add your own date heading; use ### for sub-headings.

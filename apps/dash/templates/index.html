@@ -1,17 +1,6 @@
-{{define "index"}}<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
-  <title>Dashboard</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/htmx.min.js" defer></script>
-</head>
-<body>
+{{define "index"}}{{template "top" "dash"}}
   <div class="layout">
-    <h1>Dashboard</h1>
+    <h1 class="visually-hidden">Dashboard</h1>
     <aside class="sidebar">
       <section class="card" aria-labelledby="title-docker">
         <header>
@@ -39,6 +28,4 @@
       {{end}}
     </main>
   </div>
-</body>
-</html>
-{{end}}
+{{template "bottom"}}{{end}}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Tekindar666/nuke/projects"
 	"github.com/joho/godotenv"
 )
 
@@ -43,11 +44,23 @@ func main() {
 
 	http.Handle("GET /static/", http.FileServerFS(staticFS))
 
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "backlogger.db"
+	}
+	store, err := projects.Open(dbPath)
+	if err != nil {
+		log.Fatalf("open %s: %v", dbPath, err)
+	}
+	projects.Register(http.DefaultServeMux, store, newLayout("projects"))
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	log.Printf("listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	log.Printf("listening on :%s, db %s", port, dbPath)
+	// No login, so reject cross-site browser writes (a page Ed visits POSTing to the tailnet URL).
+	// curl and other non-browser clients send no Origin/Sec-Fetch-Site headers and pass.
+	log.Fatal(http.ListenAndServe(":"+port, http.NewCrossOriginProtection().Handler(http.DefaultServeMux)))
 }

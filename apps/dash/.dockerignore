@@ -1,6 +1,7 @@
 .env
 .env.*
 cache.json
+backlogger.db*
 *.md
 compose.yaml
 Dockerfile

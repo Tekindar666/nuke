@@ -6,16 +6,19 @@ RUN go mod download
 
 COPY . .
 # CGO off: a fully static binary that runs without a C library in the final image
+# (modernc.org/sqlite is pure Go, so it needs none)
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /dash . \
-    && mkdir /data
+    && mkdir /data /db
 
 # distroless/static: no shell or package manager, but has CA certificates (for HTTPS) and tzdata
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /dash /dash
-# a new named volume copies this directory's ownership, so the nonroot user can write to it
+# a new named volume copies these directories' ownership, so the nonroot user can write to them
 COPY --from=build --chown=nonroot:nonroot /data /data
+COPY --from=build --chown=nonroot:nonroot /db /db
 
 ENV PORT=8080 \
-    CACHE_PATH=/data/cache.json
+    CACHE_PATH=/data/cache.json \
+    DB_PATH=/db/backlogger.db
 EXPOSE 8080
 ENTRYPOINT ["/dash"]

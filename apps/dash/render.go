@@ -15,7 +15,15 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-var templates = template.Must(template.ParseFS(templateFS, "templates/*.html"))
+// newLayout parses the page shell ("top" and "bottom") shared with the projects package.
+// section picks the active pill in the header nav.
+func newLayout(section string) *template.Template {
+	return template.Must(template.New("").Funcs(template.FuncMap{
+		"section": func() string { return section },
+	}).ParseFS(templateFS, "templates/layout.html"))
+}
+
+var templates = template.Must(newLayout("dash").ParseFS(templateFS, "templates/*.html"))
 
 type SourceInfo struct {
 	ID    string

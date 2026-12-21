@@ -1,0 +1,67 @@
+{{define "project"}}{{template "top" .Name}}
+<main>
+{{template "meta" .}}
+{{template "updated" .}}
+{{template "brief" .}}
+<footer class="footer">
+  <button class="button danger" type="button" hx-delete="/projects/{{.Slug}}" hx-confirm="Delete this project? This can't be undone.">delete</button>
+</footer>
+</main>
+{{template "bottom"}}{{end}}
+
+{{define "meta"}}
+<section id="meta" class="project-meta">
+  <h1>{{.Name}}</h1>
+  <p class="details">
+    <span>{{label .Status}}</span>
+    {{if .Repo}}<a class="link" href="{{.Repo}}">{{.Repo}}</a>{{end}}
+    <button class="button" type="button" hx-get="/projects/{{.Slug}}/meta/edit" hx-target="#meta" hx-swap="outerHTML">edit</button>
+  </p>
+</section>
+{{end}}
+
+{{define "meta-edit"}}
+<form id="meta" class="form project-meta" hx-put="/projects/{{.Slug}}/meta" hx-target="this" hx-swap="outerHTML">
+  <label>name <input name="name" value="{{.Name}}" required autofocus></label>
+  <label>status
+    <select name="status">
+      {{- range statuses}}
+      <option value="{{.}}" {{if eq . $.Status}}selected{{end}}>{{label .}}</option>
+      {{- end}}
+    </select>
+  </label>
+  <label>repo <input name="repo" type="url" value="{{.Repo}}" placeholder="https://github.com/…"></label>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  <div class="actions">
+    <button class="button" type="submit">save</button>
+    <button class="button" type="button" hx-get="/projects/{{.Slug}}/meta" hx-target="#meta" hx-swap="outerHTML">cancel</button>
+  </div>
+</form>
+{{end}}
+
+{{define "meta-saved"}}{{template "meta" .}}{{template "updated-oob" .}}{{end}}
+
+{{define "updated"}}<p id="updated" class="muted updated">updated {{template "when" .UpdatedAt}}</p>{{end}}
+{{define "updated-oob"}}<p id="updated" class="muted updated" hx-swap-oob="true">updated {{template "when" .UpdatedAt}}</p>{{end}}
+
+{{define "brief"}}
+<section id="brief" class="brief">
+  <div class="actions">
+    <button class="button" type="button" hx-get="/projects/{{.Slug}}/brief/edit" hx-target="#brief" hx-swap="outerHTML">edit brief</button>
+  </div>
+  <div class="markdown">{{markdown .Brief}}</div>
+</section>
+{{end}}
+
+{{define "brief-edit"}}
+<form id="brief" class="brief" hx-put="/projects/{{.Slug}}/brief" hx-target="this" hx-swap="outerHTML">
+  <textarea name="brief" rows="24" aria-label="Brief (markdown)" autofocus>
+{{.Brief}}</textarea>
+  <div class="actions">
+    <button class="button" type="submit">save</button>
+    <button class="button" type="button" hx-get="/projects/{{.Slug}}/brief" hx-target="#brief" hx-swap="outerHTML">cancel</button>
+  </div>
+</form>
+{{end}}
+
+{{define "brief-saved"}}{{template "brief" .}}{{template "updated-oob" .}}{{end}}

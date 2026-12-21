@@ -6,14 +6,24 @@ Read `README.md` for what this is and how it's designed, and `roadmap.md` for pr
 
 - Ed is learning Go. Default: Ed writes the code; explain, hint, and review.
 - Only implement when asked. The LeetCode fetcher is delegated to the agent.
+- Exception: `projects/` is agent-built. Agents may implement there directly when asked. Read `projects/README.md` first. Changes outside it (wiring in `main.go`, `templates/layout.html`, `static/style.css`) follow the rule above.
 - Follow the principles and design in `README.md`. Ask before adding dependencies or new packages/folders.
 - No `types/`, `utils/`, `models/` folders. Group by feature.
 - Update `README.md` when a design decision changes.
 
+## projects/
+
+- `package projects`, one file per feature. It must not import dash's `main` package and serves no static files.
+- Dependencies: standard library, `modernc.org/sqlite`, `github.com/yuin/goldmark`. Ask before adding more.
+- No JS besides htmx, no CSS framework. Styles live in dash's `static/style.css` (projects section).
+- The progress doc never appears in the web UI.
+- When an endpoint changes, update `projects/api.txt` (the `GET /api` guide) and the tests.
+
 ## Checks
 
 ```bash
-gofmt -l . && go vet ./...
+gofmt -l . && go vet ./... && go test ./...
+docker build -t dash:test .   # remove the image afterwards
 ```
 
-Run the server from `apps/dash` so `.env` is found. Fetching from GitHub can take ~25s.
+Run the server from `apps/dash` so `.env` is found. Fetching from GitHub can take ~25s. Use a throwaway DB for manual runs: `PORT=18100 DB_PATH=$(mktemp -d)/t.db go run .`

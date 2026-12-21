@@ -10,11 +10,13 @@ services:
     environment:
       # openGym's nginx service on the shared network; it proxies /api to its API.
       OPENGYM_URL: http://web
+      # Also the timezone of projects progress entry headings.
       TZ: America/Los_Angeles
     ports:
       - "127.0.0.1:8100:8080"
     volumes:
       - cache:/data
+      - db:/db
       # Docker sidebar. Read access to the socket is close to root on the host.
       - /var/run/docker.sock:/var/run/docker.sock
     # The image runs as nonroot, so it needs the host's docker group by numeric ID.
@@ -35,3 +37,5 @@ volumes:
   cache:
     labels:
       nuke.backup: "false"
+  # Projects SQLite database. Backed up.
+  db:

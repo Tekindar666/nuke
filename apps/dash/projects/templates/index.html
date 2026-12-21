@@ -1,0 +1,34 @@
+{{define "index"}}{{template "top" "projects"}}
+<main>
+{{template "projects" .}}
+</main>
+{{template "bottom"}}{{end}}
+
+{{define "projects"}}
+<div id="projects">
+  <div class="toolbar">
+    <nav class="pills" aria-label="Filter by status" hx-target="#projects" hx-swap="outerHTML" hx-push-url="true">
+      <a href="/projects" hx-get="/projects" {{if eq .Filter ""}}aria-current="page"{{end}}>all</a>
+      {{- range statuses}}
+      <a href="/projects?status={{.}}" hx-get="/projects?status={{.}}" {{if eq . $.Filter}}aria-current="page"{{end}}>{{label .}}</a>
+      {{- end}}
+    </nav>
+    <a class="link" href="/projects/new">new</a>
+  </div>
+  {{if .Projects}}
+  <ul class="list">
+    {{- range .Projects}}
+    <li class="row">
+      <a class="link" href="/projects/{{.Slug}}">{{.Name}}</a>
+      <span class="muted">{{label .Status}}</span>
+      {{template "when" .UpdatedAt}}
+    </li>
+    {{- end}}
+  </ul>
+  {{else}}
+  <p class="muted">No projects.</p>
+  {{end}}
+</div>
+{{end}}
+
+{{define "when"}}<time class="muted" datetime="{{.Format "2006-01-02T15:04:05Z07:00"}}" title="{{fulltime .}}">{{reltime .}}</time>{{end}}
