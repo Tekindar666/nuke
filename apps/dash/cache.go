@@ -7,18 +7,28 @@ import (
 	"log"
 	"os"
 	"sync"
+	"time"
 )
 
+type fetchFailure struct {
+	count int
+	last  time.Time
+}
+
 type Cache struct {
-	mu   sync.Mutex
-	data map[string]Heatmap
-	path string
+	mu       sync.Mutex
+	data     map[string]Heatmap
+	path     string
+	failures map[string]fetchFailure
+	now      func() time.Time
 }
 
 func newCache(path string) *Cache {
 	c := &Cache{
-		data: make(map[string]Heatmap),
-		path: path,
+		data:     make(map[string]Heatmap),
+		path:     path,
+		failures: make(map[string]fetchFailure),
+		now:      time.Now,
 	}
 
 	data, err := os.ReadFile(path)
@@ -52,11 +62,30 @@ func (c *Cache) Get(source string) (Heatmap, bool) {
 	return hm, ok
 }
 
+func (c *Cache) BackingOff(source string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	failure := c.failures[source]
+	return failure.count > 0 && c.now().Sub(failure.last) < min(time.Minute<<min(failure.count-1, 5), 30*time.Minute)
+}
+
+func (c *Cache) RecordFailure(source string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	failure := c.failures[source]
+	failure.count++
+	failure.last = c.now()
+	c.failures[source] = failure
+}
+
 func (c *Cache) Set(source string, h Heatmap) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.data[source] = h
+	delete(c.failures, source)
 
 	rawMap, err := json.Marshal(c.data)
 	if err != nil {

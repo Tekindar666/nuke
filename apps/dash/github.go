@@ -1,13 +1,6 @@
 package main
 
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"time"
-)
+import "time"
 
 type GitHubData struct {
 	User struct {
@@ -41,51 +34,16 @@ func fetchGithub(token string, userName string) (Heatmap, error) {
 			}
 		}`
 
-	body, err := json.Marshal(GraphQLRequest{
-		Query:     githubQuery,
-		Variables: map[string]any{"userName": userName},
-	})
+	data, err := requestGraphQL[GitHubData]("github", "https://api.github.com/graphql",
+		map[string]string{"Authorization": "bearer " + token},
+		githubQuery, map[string]any{"userName": userName})
 	if err != nil {
 		return Heatmap{}, err
-	}
-
-	req, err := http.NewRequest("POST", "https://api.github.com/graphql", bytes.NewBuffer(body))
-	if err != nil {
-		return Heatmap{}, err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "bearer "+token)
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return Heatmap{}, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return Heatmap{}, fmt.Errorf("github: unexpected status %s", resp.Status)
-	}
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return Heatmap{}, err
-	}
-
-	var out GraphQLResponse[GitHubData]
-	err = json.Unmarshal(respBody, &out)
-	if err != nil {
-		return Heatmap{}, err
-	}
-
-	if len(out.Errors) > 0 {
-		return Heatmap{}, fmt.Errorf("github graphql: %s", out.Errors[0].Message)
 	}
 
 	var days []Daily
 
-	for _, week := range out.Data.User.ContributionsCollection.ContributionCalendar.Weeks {
+	for _, week := range data.User.ContributionsCollection.ContributionCalendar.Weeks {
 		for _, day := range week.ContributionDays {
 			days = append(days, Daily{
 				Activity: day.ContributionCount,

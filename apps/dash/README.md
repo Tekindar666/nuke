@@ -19,7 +19,7 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `GET /heatmap/{source}` and `POST /heatmap/{source}/refresh` return HTML fragments (no JSON API). They share one handler, configured with a max cache age (24h for GET, 10 min cooldown for refresh). Unknown source → 404, fetch error with no cache → 502 with an error fragment (htmx is configured to swap 4xx/5xx).
 - Renderer builds the last 53 weeks (Sunday columns, ending today) and gives each day a level 0–4 by quartile of the active days (like GitHub), so one huge day doesn't wash out the rest. CSS maps levels to colors per source. Fetchers and cache store raw counts only.
 - Cache: lazy. Data stays in memory (mutex-guarded map) and is backed up to `cache.json` (gitignored). Refetch when older than max age. If the fetch fails, serve the stale data.
-- Known gap: the cooldown uses `LastSync`, which only moves on success, so refreshes while a source is down still hit it.
+- Failed fetches back off per source for 1 minute, doubling after each consecutive failure up to 30 minutes. Both GET and refresh serve stale data during backoff (or the existing 502 fragment without cache). A successful fetch resets backoff; failure counts and times stay in memory only.
 - Docker sidebar: left of the cards (above them on narrow screens). `GET /docker` asks the Docker Engine API over the unix socket `/var/run/docker.sock` (`GET /containers/json?all=1`, standard library `net/http` with a unix dialer, no SDK) and returns a fragment: one row per container, name + status dot. It loads with `hx-get` on load and re-polls every 30s. No cache. Docker unreachable → 502 with a "Docker unavailable" fragment.
 - Dot colors: green = running and healthy or no health check; yellow = restarting, paused, unhealthy, or health check starting; red = everything else (exited, dead, created). Health comes from the `Health` field in the container list, added in Engine API v1.52 (Docker 29). On older engines, unhealthy containers show green.
 
@@ -32,7 +32,7 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `templates/`: `index.html` (page), `heatmap.html` (card fragment + error), `docker.html` (sidebar fragment + error)
 - `static/`: `style.css`, `htmx.min.js` (htmx 2.0.11, vendored)
 - `cache.go`: in-memory cache with JSON file backup
-- `graphql.go`: generic GraphQL request/response types (shared by GitHub and LeetCode)
+- `graphql.go`: generic GraphQL request helper and request/response types (shared by GitHub and LeetCode)
 - `github.go`: GitHub GraphQL fetcher
 - `leetcode.go`: LeetCode GraphQL fetcher (unofficial API, no auth)
 - `opengym.go`: OpenGym REST fetcher (`GET /api/token/data`, scoped `ogt_` token with `workouts: view`)

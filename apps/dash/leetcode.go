@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,45 +25,17 @@ func fetchLeetcode(userName string) (Heatmap, error) {
 			}
 		}`
 
-	body, err := json.Marshal(GraphQLRequest{
-		Query:     leetcodeQuery,
-		Variables: map[string]any{"userName": userName},
-	})
+	data, err := requestGraphQL[LeetCodeData]("leetcode", "https://leetcode.com/graphql", nil,
+		leetcodeQuery, map[string]any{"userName": userName})
 	if err != nil {
 		return Heatmap{}, err
 	}
-
-	req, err := http.NewRequest(http.MethodPost, "https://leetcode.com/graphql", bytes.NewReader(body))
-	if err != nil {
-		return Heatmap{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return Heatmap{}, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return Heatmap{}, fmt.Errorf("leetcode: unexpected status %s", resp.Status)
-	}
-
-	var out GraphQLResponse[LeetCodeData]
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return Heatmap{}, err
-	}
-
-	if len(out.Errors) > 0 {
-		return Heatmap{}, fmt.Errorf("leetcode graphql: %s", out.Errors[0].Message)
-	}
-	if out.Data.MatchedUser == nil {
+	if data.MatchedUser == nil {
 		return Heatmap{}, fmt.Errorf("leetcode: user %q not found", userName)
 	}
 
 	var calendar map[string]int
-	if err := json.Unmarshal([]byte(out.Data.MatchedUser.SubmissionCalendar), &calendar); err != nil {
+	if err := json.Unmarshal([]byte(data.MatchedUser.SubmissionCalendar), &calendar); err != nil {
 		return Heatmap{}, fmt.Errorf("leetcode: decode calendar: %w", err)
 	}
 

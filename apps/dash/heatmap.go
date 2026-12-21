@@ -30,16 +30,26 @@ func handleHeatmap(fetchers map[string]func() (Heatmap, error), cache *Cache, ma
 		}
 
 		cachedMap, hasCache := cache.Get(source)
-		if hasCache && time.Since(cachedMap.LastSync) < maxAge {
-			log.Printf("heatmap %s: cache hit (synced %s ago)", source, time.Since(cachedMap.LastSync).Round(time.Second))
+		if hasCache && cache.now().Sub(cachedMap.LastSync) < maxAge {
+			log.Printf("heatmap %s: cache hit (synced %s ago)", source, cache.now().Sub(cachedMap.LastSync).Round(time.Second))
 			writeHeatmap(w, cachedMap)
+			return
+		}
+
+		if cache.BackingOff(source) {
+			if hasCache {
+				writeHeatmap(w, cachedMap)
+			} else {
+				writeHeatmapError(w, source)
+			}
 			return
 		}
 
 		heatmap, err := fetch()
 		if err != nil {
+			cache.RecordFailure(source)
 			if hasCache {
-				log.Printf("heatmap %s: %v (serving stale, synced %s ago)", source, err, time.Since(cachedMap.LastSync).Round(time.Second))
+				log.Printf("heatmap %s: %v (serving stale, synced %s ago)", source, err, cache.now().Sub(cachedMap.LastSync).Round(time.Second))
 				writeHeatmap(w, cachedMap)
 				return
 			}
