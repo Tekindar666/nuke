@@ -624,3 +624,103 @@ textarea {
     background: CanvasText;
   }
 }
+
+/* tree */
+
+.container[data-section="tree"] {
+  max-width: none;
+}
+
+.garden {
+  --leaf: var(--green);
+  --wood: #a47a52;
+  --soil: #4a3b2c;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(36ch, 100%));
+  justify-content: center;
+  row-gap: 56px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.875rem;
+}
+
+.garden > p {
+  grid-column: 1 / -1;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.plot {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  min-width: 0;
+}
+
+.plant {
+  align-self: end;
+  margin: 0;
+  padding: 0 2ch 2px;
+  border-bottom: 2px solid var(--soil);
+  line-height: 1.2;
+  overflow: hidden;
+}
+
+.plant .leaf { color: var(--leaf); }
+.plant .wood { color: var(--wood); }
+.plant .seed { color: var(--wood); }
+
+.goal {
+  padding: 12px 2ch 0;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+}
+
+.goal h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.goal > p {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.plot > .error {
+  grid-row: 1 / -1;
+  align-self: center;
+  padding-inline: 2ch;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+}
+
+.topics {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.topics form {
+  margin: 0;
+}
+
+.topics label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.topics label:has(:checked) span {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  text-decoration-color: #555;
+}

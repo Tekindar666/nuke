@@ -10,6 +10,7 @@
 - [x] docker status sidebar (every container, name + status dot)
 - [x] projects page (backlog of project ideas + agent API, agent-built in `projects/`)
 - [x] split home into activity and server pages (usage bars, ports table with Docker service names)
+- [x] tree page (learning roadmap as ASCII trees, agent-built in `tree/`)
 - [ ] rex status on the server page (rex is a host systemd user service with only a unix socket at /run/user/1000/rex/server.sock)
 - [ ] refresh cooldown should also back off after failed fetches
 - [ ] share GraphQL request code between github and leetcode

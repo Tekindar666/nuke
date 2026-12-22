@@ -1,0 +1,105 @@
+{
+  "goals": [
+    {
+      "name": "typescript",
+      "topics": [
+        {
+          "name": "read effective typescript",
+          "done": true
+        },
+        {
+          "name": "generics and conditional types",
+          "done": true
+        },
+        {
+          "name": "type a small library end to end",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "go",
+      "topics": [
+        {
+          "name": "tour of go",
+          "done": true
+        },
+        {
+          "name": "concurrency patterns",
+          "done": false
+        },
+        {
+          "name": "write a dash page",
+          "done": false
+        },
+        {
+          "name": "read the standard library net/http",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "interviewing",
+      "topics": [
+        {
+          "name": "50 leetcode mediums",
+          "done": false
+        },
+        {
+          "name": "system design primer",
+          "done": false
+        },
+        {
+          "name": "mock interview",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "workout",
+      "topics": [
+        {
+          "name": "3 sessions a week for a month",
+          "done": true
+        },
+        {
+          "name": "learn the big lifts",
+          "done": true
+        },
+        {
+          "name": "run 5k",
+          "done": true
+        },
+        {
+          "name": "first pull-up",
+          "done": true
+        }
+      ]
+    },
+    {
+      "name": "cooking",
+      "topics": [
+        {
+          "name": "knife skills",
+          "done": true
+        },
+        {
+          "name": "five weeknight dinners",
+          "done": false
+        },
+        {
+          "name": "bake bread",
+          "done": false
+        },
+        {
+          "name": "make stock",
+          "done": false
+        },
+        {
+          "name": "cook for friends",
+          "done": false
+        }
+      ]
+    }
+  ]
+}

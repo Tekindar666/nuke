@@ -12,10 +12,13 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /dash . \
 
 # distroless/static: no shell or package manager, but has CA certificates (for HTTPS) and tzdata
 FROM gcr.io/distroless/static-debian12:nonroot
+# the user the container runs as; compose sets it to Ed's host user (default: distroless nonroot)
+ARG UID=65532
+ARG GID=65532
 COPY --from=build /dash /dash
-# a new named volume copies these directories' ownership, so the nonroot user can write to them
-COPY --from=build --chown=nonroot:nonroot /data /data
-COPY --from=build --chown=nonroot:nonroot /db /db
+# a new named volume copies these directories' ownership, so that user can write to them
+COPY --from=build --chown=${UID}:${GID} /data /data
+COPY --from=build --chown=${UID}:${GID} /db /db
 
 # HOST_NET: the container's /proc/net shows only its own sockets, so host ports and
 # Tailscale stay unavailable unless the host's tables are mounted there (see README).

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tekindar666/nuke/projects"
+	"github.com/Tekindar666/nuke/tree"
 	"github.com/joho/godotenv"
 )
 
@@ -60,12 +61,18 @@ func main() {
 	}
 	projects.Register(http.DefaultServeMux, store, newLayout("projects"))
 
+	treePath := os.Getenv("TREE_PATH")
+	if treePath == "" {
+		treePath = "tree/tree.json"
+	}
+	tree.Register(http.DefaultServeMux, tree.NewStore(treePath), newLayout("tree"))
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	log.Printf("listening on :%s, db %s", port, dbPath)
+	log.Printf("listening on :%s, db %s, tree %s", port, dbPath, treePath)
 	// No login, so reject cross-site browser writes (a page Ed visits POSTing to the tailnet URL).
 	// curl and other non-browser clients send no Origin/Sec-Fetch-Site headers and pass.
 	log.Fatal(http.ListenAndServe(":"+port, http.NewCrossOriginProtection().Handler(http.DefaultServeMux)))

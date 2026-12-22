@@ -2,9 +2,16 @@ name: dash
 
 services:
   dash:
-    build: .
+    build:
+      context: .
+      # New volumes copy /data and /db from the image, so the image makes them this user's.
+      args:
+        UID: "${DASH_UID:?set DASH_UID to your host user id}"
+        GID: "${DASH_GID:?set DASH_GID to your host group id}"
     image: dash:local
     restart: unless-stopped
+    # Runs as Ed's host user so it can rewrite tree/tree.json, which Ed owns. See README.
+    user: "${DASH_UID}:${DASH_GID}"
     env_file: .env
     # These override the dev values in .env with the in-Docker ones.
     environment:
@@ -12,11 +19,14 @@ services:
       OPENGYM_URL: http://web
       # Also the timezone of projects progress entry headings.
       TZ: America/Los_Angeles
+      TREE_PATH: /tree/tree.json
     ports:
       - "127.0.0.1:8100:8080"
     volumes:
       - cache:/data
       - db:/db
+      # Learning plan, tracked in git. The directory, not the file: editors replace the file by rename.
+      - ./tree:/tree
       # Docker sidebar. Read access to the socket is close to root on the host.
       - /var/run/docker.sock:/var/run/docker.sock
       # Server status: host network tables (sockets, Tailscale address), read-only. See README.

@@ -1,0 +1,40 @@
+{{define "tree"}}{{template "top" "tree"}}
+<main class="garden">
+  {{- if .Error}}
+  <p class="error">Couldn't read the plan: {{.Error}}</p>
+  {{- else}}
+  {{- range .Plots}}
+  {{template "plot" .}}
+  {{- else}}
+  <p class="muted">No goals in tree.json.</p>
+  {{- end}}
+  {{- end}}
+</main>
+{{template "bottom"}}{{end}}
+
+{{define "plot"}}
+<section class="plot" aria-labelledby="goal-{{.Index}}">
+  <pre class="plant" aria-hidden="true">{{range $i, $line := .Plant}}{{if $i}}
+{{end}}{{range runs $line}}{{if .Class}}<span class="{{.Class}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{end}}</pre>
+  <div class="goal">
+    <h2 id="goal-{{.Index}}">{{.Goal.Name}}</h2>
+    <p class="muted">{{.Done}}/{{.Total}}</p>
+    <ul class="topics">
+      {{- range $t, $topic := .Goal.Topics}}
+      <li>
+        <form hx-post="/tree/{{$.Index}}/{{$t}}" hx-trigger="change" hx-target="closest .plot" hx-swap="outerHTML">
+          <input type="hidden" name="name" value="{{.Name}}">
+          <label><input type="checkbox" id="topic-{{$.Index}}-{{$t}}" {{if .Done}}checked{{end}}> <span>{{.Name}}</span></label>
+        </form>
+      </li>
+      {{- end}}
+    </ul>
+  </div>
+</section>
+{{end}}
+
+{{define "plot-error"}}
+<section class="plot">
+  <p class="error">Couldn't save: {{.}}. Reload the page.</p>
+</section>
+{{end}}
