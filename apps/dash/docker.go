@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,14 @@ type dockerContainer struct {
 	Health *struct {
 		Status string `json:"Status"`
 	} `json:"Health"`
+	Ports []dockerPort `json:"Ports"`
+}
+
+// dockerPort is a container port. Exposed but unpublished ports have no IP or PublicPort.
+type dockerPort struct {
+	IP         string `json:"IP"`
+	PublicPort uint16 `json:"PublicPort"`
+	Type       string `json:"Type"`
 }
 
 type Container struct {
@@ -40,7 +49,7 @@ type Container struct {
 	Color  string
 }
 
-func fetchContainers() ([]Container, error) {
+func listContainers() ([]dockerContainer, error) {
 	// The host part is ignored; the transport always dials the socket.
 	resp, err := dockerClient.Get("http://docker/containers/json?all=1")
 	if err != nil {
@@ -56,19 +65,30 @@ func fetchContainers() ([]Container, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("docker: decode: %w", err)
 	}
+	return raw, nil
+}
+
+func (c dockerContainer) name() string {
+	if len(c.Names) == 0 {
+		return ""
+	}
+	return strings.TrimPrefix(c.Names[0], "/")
+}
+
+func fetchContainers() ([]Container, error) {
+	raw, err := listContainers()
+	if err != nil {
+		return nil, err
+	}
 
 	containers := make([]Container, 0, len(raw))
 	for _, c := range raw {
-		name := ""
-		if len(c.Names) > 0 {
-			name = strings.TrimPrefix(c.Names[0], "/")
-		}
 		health := ""
 		if c.Health != nil {
 			health = c.Health.Status
 		}
 		containers = append(containers, Container{
-			Name:   name,
+			Name:   c.name(),
 			Status: c.Status,
 			Color:  containerColor(c.State, health),
 		})
@@ -79,6 +99,37 @@ func fetchContainers() ([]Container, error) {
 	})
 
 	return containers, nil
+}
+
+// portBinding is a container port published on a host address.
+type portBinding struct {
+	name  string
+	proto string
+	addr  netip.Addr
+	port  uint16
+}
+
+// fetchBindings lists the host ports that Docker publishes for containers.
+func fetchBindings() ([]portBinding, error) {
+	raw, err := listContainers()
+	if err != nil {
+		return nil, err
+	}
+	return publishedBindings(raw), nil
+}
+
+func publishedBindings(raw []dockerContainer) []portBinding {
+	var bindings []portBinding
+	for _, c := range raw {
+		for _, p := range c.Ports {
+			addr, err := netip.ParseAddr(p.IP)
+			if err != nil || p.PublicPort == 0 {
+				continue
+			}
+			bindings = append(bindings, portBinding{c.name(), p.Type, addr.Unmap(), p.PublicPort})
+		}
+	}
+	return bindings
 }
 
 func containerColor(state, health string) string {

@@ -1,41 +1,19 @@
-{{define "index"}}{{template "top" "dash"}}
-  <div class="layout">
-    <h1 class="visually-hidden">Dashboard</h1>
-    <aside class="sidebar">
-      <section class="card server" aria-labelledby="title-server">
-        <header>
-          <h2 id="title-server">Server</h2>
-        </header>
-        <div hx-get="/server/usage" hx-trigger="load, every 5s">
-          <p class="meta">Loading…</p>
-        </div>
-        <div hx-get="/server/disk" hx-trigger="load, every 30s"></div>
-        <div hx-get="/server/network" hx-trigger="load, every 30s"></div>
-      </section>
-      <section class="card" aria-labelledby="title-docker">
-        <header>
-          <h2 id="title-docker">Docker</h2>
-        </header>
-        <div hx-get="/docker" hx-trigger="load, every 30s">
-          <p class="meta">Loading…</p>
-        </div>
-      </section>
-    </aside>
-    <main>
-      {{range .}}
-      <section class="card" data-source="{{.ID}}" aria-labelledby="title-{{.ID}}">
-        <header>
-          <h2 id="title-{{.ID}}">{{.Title}}</h2>
-          <button type="button"
-                  hx-post="/heatmap/{{.ID}}/refresh"
-                  hx-target="#heatmap-{{.ID}}"
-                  hx-disabled-elt="this">Refresh</button>
-        </header>
-        <div id="heatmap-{{.ID}}" hx-get="/heatmap/{{.ID}}" hx-trigger="load">
-          <p class="meta">Loading…</p>
-        </div>
-      </section>
-      {{end}}
-    </main>
-  </div>
+{{define "index"}}{{template "top" "activity"}}
+  <main class="activity">
+    <h1 class="visually-hidden">Activity</h1>
+    {{range .}}
+    <section class="card" data-source="{{.ID}}" aria-labelledby="title-{{.ID}}">
+      <header>
+        <h2 id="title-{{.ID}}">{{.Title}}</h2>
+        <button type="button"
+                hx-post="/heatmap/{{.ID}}/refresh"
+                hx-target="#heatmap-{{.ID}}"
+                hx-disabled-elt="this">Refresh</button>
+      </header>
+      <div id="heatmap-{{.ID}}" hx-get="/heatmap/{{.ID}}" hx-trigger="load">
+        <p class="meta">Loading…</p>
+      </div>
+    </section>
+    {{end}}
+  </main>
 {{template "bottom"}}{{end}}

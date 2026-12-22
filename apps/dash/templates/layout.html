@@ -14,7 +14,8 @@
   <div class="container" data-section="{{section}}">
     <header class="header">
       <nav class="pills" aria-label="Site">
-        <a href="/" {{if eq section "dash"}}aria-current="page"{{end}}>dash</a>
+        <a href="/" {{if eq section "activity"}}aria-current="page"{{end}}>activity</a>
+        <a href="/server" {{if eq section "server"}}aria-current="page"{{end}}>server</a>
         <a href="/projects" {{if eq section "projects"}}aria-current="page"{{end}}>projects</a>
       </nav>
     </header>

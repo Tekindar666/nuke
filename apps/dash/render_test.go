@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -105,5 +107,37 @@ func TestHeatmapRendersMonthRow(t *testing.T) {
 	}
 	if !strings.Contains(html, `<span class="month">Jan</span>`) {
 		t.Error("missing Jan label")
+	}
+}
+
+func TestPagesSplitActivityAndServer(t *testing.T) {
+	for _, c := range []struct {
+		path    string
+		handler http.HandlerFunc
+		current string
+		has     []string
+		hasNot  []string
+	}{
+		{"/", handleIndex, `href="/" aria-current="page"`, []string{`hx-get="/heatmap/github"`}, []string{"/server/", "/docker"}},
+		{"/server", handleServerPage, `href="/server" aria-current="page"`,
+			[]string{`hx-get="/server/usage" hx-trigger="load, every 5s"`, `hx-get="/docker"`, `hx-get="/server/ports"`},
+			[]string{"/heatmap/"}},
+	} {
+		rec := httptest.NewRecorder()
+		c.handler(rec, httptest.NewRequest("GET", c.path, nil))
+		body := rec.Body.String()
+		if strings.Count(body, `aria-current="page"`) != 1 || !strings.Contains(body, c.current) {
+			t.Errorf("%s: want only %s current", c.path, c.current)
+		}
+		for _, s := range c.has {
+			if !strings.Contains(body, s) {
+				t.Errorf("%s: missing %q", c.path, s)
+			}
+		}
+		for _, s := range c.hasNot {
+			if strings.Contains(body, s) {
+				t.Errorf("%s: has %q", c.path, s)
+			}
+		}
 	}
 }

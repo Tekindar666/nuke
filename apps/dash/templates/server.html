@@ -1,46 +1,109 @@
+{{define "server"}}{{template "top" "server"}}
+  <main class="server">
+    <h1 class="visually-hidden">Server</h1>
+    <div class="server-grid">
+      <section class="card resources" aria-labelledby="title-resources">
+        <header>
+          <h2 id="title-resources">Resources</h2>
+        </header>
+        <div hx-get="/server/usage" hx-trigger="load, every 5s">
+          <p class="meta">Loading…</p>
+        </div>
+        <div hx-get="/server/disk" hx-trigger="load, every 30s"></div>
+      </section>
+      <section class="card" aria-labelledby="title-network">
+        <header>
+          <h2 id="title-network">Network</h2>
+        </header>
+        <div hx-get="/server/network" hx-trigger="load, every 30s">
+          <p class="meta">Loading…</p>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="title-docker">
+        <header>
+          <h2 id="title-docker">Docker</h2>
+        </header>
+        <div hx-get="/docker" hx-trigger="load, every 30s">
+          <p class="meta">Loading…</p>
+        </div>
+      </section>
+    </div>
+    <section class="card" aria-labelledby="title-ports">
+      <header>
+        <h2 id="title-ports">Listening ports</h2>
+      </header>
+      <div id="ports" hx-get="/server/ports" hx-trigger="load" hx-swap="outerHTML">
+        <p class="meta">Loading…</p>
+      </div>
+    </section>
+  </main>
+{{template "bottom"}}{{end}}
+
 {{define "server-stats"}}
 <dl class="stats">
   {{- range .}}
-  {{template "server-stat" .}}
+  <div>
+    <dt>{{.Label}}</dt>
+    {{- if .Unavailable}}
+    <dd class="unavailable" title="{{.Unavailable}}">unavailable</dd>
+    {{- else}}
+    <dd{{with .Note}} title="{{.}}"{{end}}>{{with .Color}}<span class="dot" data-color="{{.}}" aria-hidden="true"></span>{{end}}{{.Value}}</dd>
+    {{- if .HasUsage}}
+    <dd class="bar" aria-hidden="true"><span style="--usage: {{printf "%.1f" .Usage}}%"></span></dd>
+    {{- end}}
+    {{- end}}
+  </div>
   {{- end}}
 </dl>
 {{end}}
 
-{{define "server-stat"}}
-<div>
-  <dt>{{.Label}}</dt>
+{{/* The fragment polls its own URL, which carries the filter and expansion, so both survive refreshes.
+     The poll drops while a click is in flight, and a click replaces a poll in flight. */}}
+{{define "server-ports"}}
+<div id="ports" class="ports"
+     hx-get="/server/ports?filter={{.Filter}}{{if .Expanded}}&amp;expanded=1{{end}}"
+     hx-trigger="every 30s" hx-swap="outerHTML" hx-sync="this:drop">
   {{- if .Unavailable}}
-  <dd class="unavailable" title="{{.Unavailable}}">unavailable</dd>
+  <p class="meta">Unavailable: {{.Unavailable}}</p>
   {{- else}}
-  <dd{{with .Note}} title="{{.}}"{{end}}>{{with .Color}}<span class="dot" data-color="{{.}}" aria-hidden="true"></span>{{end}}{{.Value}}</dd>
+  <div class="pills" role="group" aria-label="Filter ports by binding">
+    {{- range .Filters}}
+    <button type="button" id="ports-filter-{{.Name}}" aria-pressed="{{.Active}}"
+            hx-get="/server/ports?filter={{.Name}}{{if $.Expanded}}&amp;expanded=1{{end}}"
+            hx-target="#ports" hx-sync="#ports:replace">{{.Label}} <span class="count">{{.Count}}</span></button>
+    {{- end}}
+  </div>
+  <table id="ports-table" aria-labelledby="title-ports">
+    <thead>
+      <tr>
+        <th scope="col">Port</th>
+        <th scope="col">Service</th>
+        <th scope="col">Binding</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{- range .Rows}}
+      <tr>
+        <td>{{.Port}}{{if eq .Proto "udp"}} <span class="proto">UDP</span>{{end}}</td>
+        <td>{{with .Service}}{{.}}{{else}}<span aria-hidden="true">—</span><span class="visually-hidden">unknown</span>{{end}}</td>
+        <td><span title="{{.Proto}} on {{.AddrList}}">{{if .Local}}Local{{else}}Network{{end}}</span><span class="visually-hidden">, {{.Proto}} on {{.AddrList}}</span></td>
+      </tr>
+      {{- else}}
+      <tr>
+        <td colspan="3" class="muted">No {{if ne .Filter "all"}}{{.Filter}} {{end}}listening ports</td>
+      </tr>
+      {{- end}}
+    </tbody>
+  </table>
+  {{- if .Collapsible}}
+  <button type="button" id="ports-toggle" class="toggle" aria-expanded="{{.Expanded}}" aria-controls="ports-table"
+          hx-get="/server/ports?filter={{.Filter}}{{if not .Expanded}}&amp;expanded=1{{end}}"
+          hx-target="#ports" hx-sync="#ports:replace">{{if .Expanded}}Show less{{else}}Show all {{.Matching}}{{end}}</button>
+  {{- end}}
+  <p class="meta">Local means bound to loopback only, Network to any other address. Bound doesn't mean reachable: firewalls and NAT still apply.</p>
+  {{- if .DockerUnavailable}}
+  <p class="meta">Docker unavailable, so services are unknown.</p>
+  {{- end}}
   {{- end}}
 </div>
 {{end}}
-
-{{define "server-network"}}
-<dl class="stats">
-  {{- range .Stats}}
-  {{template "server-stat" .}}
-  {{- end}}
-  {{- if .PortsUnavailable}}
-  <div>
-    <dt>Ports</dt>
-    <dd class="unavailable" title="{{.PortsUnavailable}}">unavailable</dd>
-  </div>
-  {{- else}}
-  <div class="ports-row">
-    <dt>Local-only ports</dt>
-    <dd>{{template "server-ports" .Local}}</dd>
-  </div>
-  <div class="ports-row">
-    <dt>Network-bound ports</dt>
-    <dd>{{template "server-ports" .Network}}</dd>
-  </div>
-  {{- end}}
-</dl>
-{{- if not .PortsUnavailable}}
-<p class="meta">Bound doesn't mean reachable: firewalls and NAT still apply.</p>
-{{- end}}
-{{end}}
-
-{{define "server-ports"}}<ul class="ports">{{range .}}<li title="{{.Addrs}}">{{.Name}}</li>{{else}}<li>none</li>{{end}}</ul>{{end}}

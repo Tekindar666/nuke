@@ -38,6 +38,7 @@ type serverStatus struct {
 	hostNetDir string
 	diskPath   string
 	probes     []string
+	bindings   func() ([]portBinding, error)
 	cpu        sampler
 	gpu        sampler
 }
@@ -55,28 +56,62 @@ func newServerStatus(hostNetDir, diskPath string) *serverStatus {
 		hostNetDir: hostNetDir,
 		diskPath:   diskPath,
 		probes:     []string{"1.1.1.1:443", "8.8.8.8:443"},
+		bindings:   fetchBindings,
 	}
 }
 
 // ServerStat is one row. Unavailable holds the reason when the value couldn't be read.
+// HasUsage adds a bar filled to Usage percent.
 type ServerStat struct {
 	Label       string
 	Value       string
 	Note        string
 	Color       string
 	Unavailable string
+	Usage       float64
+	HasUsage    bool
 }
 
-type ListenPort struct {
-	Name  string
-	Addrs string
+func (s *ServerStat) setUsage(pct float64) {
+	s.Usage, s.HasUsage = min(max(pct, 0), 100), true
 }
 
-type ServerNetwork struct {
-	Stats            []ServerStat
-	Local            []ListenPort
-	Network          []ListenPort
-	PortsUnavailable string
+// PortRow is one listening port: a protocol and port, bound to loopback only (Local) or not.
+// Service is the container that publishes it, empty when unknown or ambiguous.
+type PortRow struct {
+	Port    uint16
+	Proto   string
+	Local   bool
+	Addrs   []netip.Addr
+	Service string
+}
+
+func (p PortRow) AddrList() string {
+	addrs := make([]string, len(p.Addrs))
+	for i, a := range p.Addrs {
+		addrs[i] = a.String()
+	}
+	return strings.Join(addrs, ", ")
+}
+
+const portsPreview = 6
+
+type PortFilter struct {
+	Name   string
+	Label  string
+	Count  int
+	Active bool
+}
+
+type ServerPorts struct {
+	Filter            string
+	Expanded          bool
+	Filters           []PortFilter
+	Rows              []PortRow
+	Matching          int
+	Collapsible       bool
+	Unavailable       string
+	DockerUnavailable bool
 }
 
 func (s *serverStatus) handleUsage(w http.ResponseWriter, r *http.Request) {
@@ -88,13 +123,96 @@ func (s *serverStatus) handleDisk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *serverStatus) handleNetwork(w http.ResponseWriter, r *http.Request) {
-	view := ServerNetwork{Stats: []ServerStat{s.internetStat(r.Context()), s.tailscaleStat()}}
-	local, network, err := s.listenPorts()
-	if err != nil {
-		view.PortsUnavailable = hostNetHelp
+	writeServer(w, "server-stats", []ServerStat{s.internetStat(r.Context()), s.tailscaleStat()})
+}
+
+// handlePorts renders the ports table. The filter and expansion live in the query, and the
+// fragment polls its own URL, so both survive refreshes.
+func (s *serverStatus) handlePorts(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	filter := q.Get("filter")
+	if filter != "local" && filter != "network" {
+		filter = "all"
 	}
-	view.Local, view.Network = local, network
-	writeServer(w, "server-network", view)
+	view := ServerPorts{Filter: filter, Expanded: q.Get("expanded") == "1"}
+
+	rows, err := s.listenPorts()
+	if err != nil {
+		view.Unavailable = hostNetHelp
+		writeServer(w, "server-ports", view)
+		return
+	}
+	var bindings []portBinding
+	if s.bindings == nil {
+		view.DockerUnavailable = true
+	} else if bindings, err = s.bindings(); err != nil {
+		log.Printf("server: ports: %v", err)
+		view.DockerUnavailable = true
+	}
+	for i := range rows {
+		rows[i].Service = serviceName(rows[i], bindings)
+	}
+	view.Filters, view.Rows = filterPorts(rows, filter)
+	view.Matching = len(view.Rows)
+	view.Collapsible = view.Matching > portsPreview
+	if !view.Expanded && len(view.Rows) > portsPreview {
+		view.Rows = view.Rows[:portsPreview]
+	}
+	writeServer(w, "server-ports", view)
+}
+
+// filterPorts returns the filter pills with their counts and the rows the filter keeps.
+func filterPorts(rows []PortRow, filter string) ([]PortFilter, []PortRow) {
+	var local, network []PortRow
+	for _, p := range rows {
+		if p.Local {
+			local = append(local, p)
+		} else {
+			network = append(network, p)
+		}
+	}
+	filters := []PortFilter{
+		{"all", "All", len(rows), filter == "all"},
+		{"local", "Local", len(local), filter == "local"},
+		{"network", "Network", len(network), filter == "network"},
+	}
+	switch filter {
+	case "local":
+		return filters, local
+	case "network":
+		return filters, network
+	}
+	return filters, rows
+}
+
+// serviceName names a port only when every address it's bound on is published by
+// the same container. No match, or more than one container, gives "".
+func serviceName(row PortRow, bindings []portBinding) string {
+	name := ""
+	for _, addr := range row.Addrs {
+		found := ""
+		for _, b := range bindings {
+			if b.port != row.Port || b.proto != row.Proto || b.addr != addr {
+				continue
+			}
+			if found != "" && found != b.name {
+				return ""
+			}
+			found = b.name
+		}
+		if found == "" || (name != "" && found != name) {
+			return ""
+		}
+		name = found
+	}
+	return name
+}
+
+func handleServerPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := serverPage.ExecuteTemplate(w, "server", nil); err != nil {
+		log.Printf("server: render page: %v", err)
+	}
 }
 
 func writeServer(w http.ResponseWriter, name string, data any) {
@@ -158,6 +276,7 @@ func (s *serverStatus) cpuStat() ServerStat {
 		return stat
 	}
 	stat.Value = fmt.Sprintf("%.0f%%", pct)
+	stat.setUsage(pct)
 	return stat
 }
 
@@ -191,6 +310,7 @@ func (s *serverStatus) gpuStat() ServerStat {
 		if v, err := readUint(filepath.Join(card, "device/gpu_busy_percent")); err == nil {
 			stat.Value = fmt.Sprintf("%d%%", v)
 			stat.Note = "amdgpu busy percent"
+			stat.setUsage(float64(v))
 			return stat
 		}
 		// i915 has no utilization file. Time spent outside the RC6 sleep state is the closest passive signal.
@@ -209,6 +329,7 @@ func (s *serverStatus) gpuStat() ServerStat {
 			}
 			stat.Label = "GPU awake"
 			stat.Value = fmt.Sprintf("%.0f%%", pct)
+			stat.setUsage(pct)
 			stat.Note = "Intel GPU: share of time outside RC6 sleep, not utilization"
 			return stat
 		}
@@ -239,6 +360,7 @@ func (s *serverStatus) ramStat() ServerStat {
 		return stat
 	}
 	stat.Value = usedOf(total-available, total)
+	stat.setUsage(100 * float64(total-available) / float64(total))
 	return stat
 }
 
@@ -288,8 +410,10 @@ func (s *serverStatus) diskStat() ServerStat {
 	used := (fs.Blocks - fs.Bfree) * bsize
 	// Like df: the share of the space ordinary users can fill, without the root reserve.
 	usable := used + fs.Bavail*bsize
+	full := 100 * float64(used) / float64(usable)
 	stat.Value = usedOf(used, fs.Blocks*bsize)
-	stat.Note += fmt.Sprintf(", %.0f%% full", 100*float64(used)/float64(usable))
+	stat.Note += fmt.Sprintf(", %.0f%% full", full)
+	stat.setUsage(full)
 	return stat
 }
 
@@ -364,8 +488,8 @@ type listenSocket struct {
 	port  uint16
 }
 
-// listenPorts splits the host's listening sockets into loopback-only and the rest.
-func (s *serverStatus) listenPorts() (local, network []ListenPort, err error) {
+// listenPorts reads the host's listening sockets, one row per port, protocol and binding.
+func (s *serverStatus) listenPorts() ([]PortRow, error) {
 	var sockets []listenSocket
 	for _, file := range []struct {
 		name, proto string
@@ -382,17 +506,16 @@ func (s *serverStatus) listenPorts() (local, network []ListenPort, err error) {
 			if file.optional && errors.Is(err, os.ErrNotExist) {
 				continue
 			}
-			return nil, nil, err
+			return nil, err
 		}
 		found, err := parseSockets(f, file.proto)
 		f.Close()
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		sockets = append(sockets, found...)
 	}
-	local, network = groupPorts(sockets)
-	return local, network, nil
+	return groupPorts(sockets), nil
 }
 
 // parseSockets reads /proc/net/{tcp,udp}[6] and keeps listening TCP and unconnected UDP sockets.
@@ -442,37 +565,36 @@ func parseHexAddr(s string) (netip.Addr, uint16, error) {
 	return addr.Unmap(), uint16(port), nil
 }
 
-func groupPorts(sockets []listenSocket) (local, network []ListenPort) {
+// groupPorts merges sockets on the same port, protocol and binding, sorted by port number.
+func groupPorts(sockets []listenSocket) []PortRow {
 	type key struct {
 		proto string
 		port  uint16
 		local bool
 	}
-	addrs := map[key][]string{}
+	addrs := map[key][]netip.Addr{}
 	for _, s := range sockets {
 		k := key{s.proto, s.port, s.addr.IsLoopback()}
-		if a := s.addr.String(); !slices.Contains(addrs[k], a) {
-			addrs[k] = append(addrs[k], a)
+		if !slices.Contains(addrs[k], s.addr) {
+			addrs[k] = append(addrs[k], s.addr)
 		}
 	}
-	keys := make([]key, 0, len(addrs))
-	for k := range addrs {
-		keys = append(keys, k)
+	rows := make([]PortRow, 0, len(addrs))
+	for k, a := range addrs {
+		rows = append(rows, PortRow{Port: k.port, Proto: k.proto, Local: k.local, Addrs: a})
 	}
-	slices.SortFunc(keys, func(a, b key) int {
-		return cmp.Or(cmp.Compare(a.port, b.port), cmp.Compare(a.proto, b.proto))
+	networkLast := func(p PortRow) int {
+		if p.Local {
+			return 0
+		}
+		return 1
+	}
+	slices.SortFunc(rows, func(a, b PortRow) int {
+		return cmp.Or(
+			cmp.Compare(a.Port, b.Port),
+			cmp.Compare(a.Proto, b.Proto),
+			cmp.Compare(networkLast(a), networkLast(b)),
+		)
 	})
-	for _, k := range keys {
-		name := strconv.Itoa(int(k.port))
-		if k.proto == "udp" {
-			name += "/udp"
-		}
-		p := ListenPort{Name: name, Addrs: k.proto + " on " + strings.Join(addrs[k], ", ")}
-		if k.local {
-			local = append(local, p)
-		} else {
-			network = append(network, p)
-		}
-	}
-	return local, network
+	return rows
 }

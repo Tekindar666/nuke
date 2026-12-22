@@ -23,7 +23,16 @@ func newLayout(section string) *template.Template {
 	}).ParseFS(templateFS, "templates/layout.html"))
 }
 
-var templates = template.Must(newLayout("dash").ParseFS(templateFS, "templates/*.html"))
+// dashTemplates parses dash's pages and fragments on the layout with section's nav pill active.
+func dashTemplates(section string) *template.Template {
+	return template.Must(newLayout(section).ParseFS(templateFS, "templates/*.html"))
+}
+
+// templates renders the activity page and every fragment; serverPage only the server page.
+var (
+	templates  = dashTemplates("activity")
+	serverPage = dashTemplates("server")
+)
 
 type SourceInfo struct {
 	ID    string

@@ -2,8 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"html/template"
 	"net"
+	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,7 +127,8 @@ const procUDP = `   sl  local_address rem_address   st tx_queue rx_queue tr tm->
   3: 7601A8C0:D431 08080808:0035 01 00000000:00000000 00:00000000 00000000  1000        0 10 2 0 0
 `
 
-func TestParseSocketsAndGroup(t *testing.T) {
+func testSockets(t *testing.T) []listenSocket {
+	t.Helper()
 	var all []listenSocket
 	for _, f := range []struct{ in, proto string }{{procTCP, "tcp"}, {procTCP6, "tcp"}, {procUDP, "udp"}} {
 		got, err := parseSockets(strings.NewReader(f.in), f.proto)
@@ -131,21 +137,111 @@ func TestParseSocketsAndGroup(t *testing.T) {
 		}
 		all = append(all, got...)
 	}
-	local, network := groupPorts(all)
+	return all
+}
 
-	want := func(ports []ListenPort) string {
-		var b strings.Builder
-		for _, p := range ports {
-			b.WriteString(p.Name + " [" + p.Addrs + "] ")
+func describe(rows []PortRow) string {
+	var b strings.Builder
+	for _, p := range rows {
+		kind := "network"
+		if p.Local {
+			kind = "local"
 		}
-		return b.String()
+		fmt.Fprintf(&b, "%d/%s %s [%s] ", p.Port, p.Proto, kind, p.AddrList())
 	}
-	if got, w := want(local), "53/udp [udp on 127.0.0.53] 8080 [tcp on 127.0.0.1] 8081 [tcp on ::1] 8082 [tcp on 127.0.0.1] "; got != w {
-		t.Errorf("local:\n got %s\nwant %s", got, w)
+	return b.String()
+}
+
+func TestParseSocketsAndGroup(t *testing.T) {
+	got := describe(groupPorts(testSockets(t)))
+	want := "22/tcp network [0.0.0.0, ::] 53/udp local [127.0.0.53] 443/tcp network [100.65.81.106] " +
+		"8080/tcp local [127.0.0.1] 8081/tcp local [::1] 8082/tcp local [127.0.0.1] 41633/udp network [0.0.0.0] "
+	if got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
 	}
-	if got, w := want(network), "22 [tcp on 0.0.0.0, ::] 443 [tcp on 100.65.81.106] 41633/udp [udp on 0.0.0.0] "; got != w {
-		t.Errorf("network:\n got %s\nwant %s", got, w)
+}
+
+func TestGroupPortsSortsNumerically(t *testing.T) {
+	addr := func(s string) netip.Addr { return netip.MustParseAddr(s) }
+	got := describe(groupPorts([]listenSocket{
+		{"udp", addr("0.0.0.0"), 9000},
+		{"tcp", addr("0.0.0.0"), 10000},
+		{"tcp", addr("0.0.0.0"), 9000},
+		{"tcp", addr("127.0.0.1"), 9000},
+		{"tcp", addr("0.0.0.0"), 80},
+		{"tcp", addr("::"), 80},
+		{"tcp", addr("0.0.0.0"), 80},
+	}))
+	want := "80/tcp network [0.0.0.0, ::] 9000/tcp local [127.0.0.1] 9000/tcp network [0.0.0.0] " +
+		"9000/udp network [0.0.0.0] 10000/tcp network [0.0.0.0] "
+	if got != want {
+		t.Errorf("\n got %s\nwant %s", got, want)
 	}
+}
+
+func TestFilterPorts(t *testing.T) {
+	rows := groupPorts(testSockets(t))
+	for _, c := range []struct {
+		filter string
+		want   int
+	}{{"all", 7}, {"local", 4}, {"network", 3}} {
+		filters, kept := filterPorts(rows, c.filter)
+		if len(kept) != c.want {
+			t.Errorf("%s: kept %d rows, want %d", c.filter, len(kept), c.want)
+		}
+		for _, p := range kept {
+			if (c.filter == "local" && !p.Local) || (c.filter == "network" && p.Local) {
+				t.Errorf("%s: kept %+v", c.filter, p)
+			}
+		}
+		counts := fmt.Sprint(filters)
+		if want := fmt.Sprintf("[{all All 7 %v} {local Local 4 %v} {network Network 3 %v}]",
+			c.filter == "all", c.filter == "local", c.filter == "network"); counts != want {
+			t.Errorf("%s: filters %s, want %s", c.filter, counts, want)
+		}
+	}
+}
+
+func TestServiceName(t *testing.T) {
+	addr := func(s string) netip.Addr { return netip.MustParseAddr(s) }
+	bindings := publishedBindings([]dockerContainer{
+		testContainer("/web", "0.0.0.0", 80, "tcp", "::", 80, "tcp", "", 8080, "tcp"),
+		testContainer("/dns", "127.0.0.1", 53, "udp"),
+		testContainer("/a", "0.0.0.0", 9000, "tcp"),
+		testContainer("/b", "0.0.0.0", 9000, "tcp"),
+		testContainer("/half", "0.0.0.0", 7000, "tcp"),
+	})
+	for _, c := range []struct {
+		name string
+		row  PortRow
+		want string
+	}{
+		{"every address published", PortRow{Port: 80, Proto: "tcp", Addrs: []netip.Addr{addr("0.0.0.0"), addr("::")}}, "web"},
+		{"subset of the published addresses", PortRow{Port: 80, Proto: "tcp", Addrs: []netip.Addr{addr("::")}}, "web"},
+		{"udp", PortRow{Port: 53, Proto: "udp", Local: true, Addrs: []netip.Addr{addr("127.0.0.1")}}, "dns"},
+		{"other protocol", PortRow{Port: 53, Proto: "tcp", Local: true, Addrs: []netip.Addr{addr("127.0.0.1")}}, ""},
+		{"other address", PortRow{Port: 53, Proto: "udp", Addrs: []netip.Addr{addr("0.0.0.0")}}, ""},
+		{"unpublished container port", PortRow{Port: 8080, Proto: "tcp", Addrs: []netip.Addr{addr("0.0.0.0")}}, ""},
+		{"two containers", PortRow{Port: 9000, Proto: "tcp", Addrs: []netip.Addr{addr("0.0.0.0")}}, ""},
+		{"an address no container publishes", PortRow{Port: 7000, Proto: "tcp", Addrs: []netip.Addr{addr("0.0.0.0"), addr("::")}}, ""},
+		{"no bindings", PortRow{Port: 22, Proto: "tcp", Addrs: []netip.Addr{addr("0.0.0.0")}}, ""},
+	} {
+		if got := serviceName(c.row, bindings); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := serviceName(PortRow{Port: 80, Proto: "tcp", Addrs: []netip.Addr{addr("0.0.0.0")}}, nil); got != "" {
+		t.Errorf("Docker unavailable: got %q", got)
+	}
+}
+
+// testContainer builds a container with published ports given as ip, port, proto triples.
+func testContainer(name string, ports ...any) dockerContainer {
+	c := dockerContainer{Names: []string{name}}
+	for i := 0; i+2 < len(ports); i += 3 {
+		c.Ports = append(c.Ports, dockerPort{ports[i].(string), uint16(ports[i+1].(int)), ports[i+2].(string)})
+	}
+	return c
 }
 
 func TestHasTailnetAddr(t *testing.T) {
@@ -193,28 +289,50 @@ func TestServerHandlersUnavailable(t *testing.T) {
 	empty := t.TempDir()
 	s := &serverStatus{procDir: empty, sysDir: empty, hostNetDir: empty, diskPath: filepath.Join(empty, "missing")}
 
-	for _, path := range []string{"/server/usage", "/server/disk", "/server/network"} {
+	for path, handler := range map[string]http.HandlerFunc{
+		"/server/usage":   s.handleUsage,
+		"/server/disk":    s.handleDisk,
+		"/server/network": s.handleNetwork,
+	} {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", path, nil)
-		switch path {
-		case "/server/usage":
-			s.handleUsage(rec, req)
-		case "/server/disk":
-			s.handleDisk(rec, req)
-		case "/server/network":
-			s.handleNetwork(rec, req)
-		}
+		handler(rec, httptest.NewRequest("GET", path, nil))
 		body := rec.Body.String()
 		if rec.Code != 200 {
 			t.Errorf("%s: status %d", path, rec.Code)
 		}
-		wantUnavailable := map[string]int{"/server/usage": 3, "/server/disk": 1, "/server/network": 2}[path]
+		wantUnavailable := map[string]int{"/server/usage": 3, "/server/disk": 1, "/server/network": 1}[path]
 		if n := strings.Count(body, ">unavailable<"); n != wantUnavailable {
 			t.Errorf("%s: %d unavailable rows, want %d\n%s", path, n, wantUnavailable, body)
 		}
-		if strings.Contains(body, "Bound doesn") || strings.Contains(body, "Local-only") {
-			t.Errorf("%s: shows port lists without data\n%s", path, body)
+		if strings.Contains(body, `class="bar"`) {
+			t.Errorf("%s: usage bar without data\n%s", path, body)
 		}
+	}
+
+	rec := httptest.NewRecorder()
+	s.handlePorts(rec, httptest.NewRequest("GET", "/server/ports?filter=local&expanded=1", nil))
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, "Unavailable: "+template.HTMLEscapeString(hostNetHelp)) || strings.Contains(body, "<table") {
+		t.Errorf("ports: status %d\n%s", rec.Code, body)
+	}
+	if !strings.Contains(body, `hx-get="/server/ports?filter=local&amp;expanded=1"`) {
+		t.Errorf("ports: unavailable fragment drops the filter or expansion\n%s", body)
+	}
+}
+
+func TestUsageBar(t *testing.T) {
+	var b strings.Builder
+	stat := ServerStat{Label: "CPU", Value: "42%"}
+	stat.setUsage(42.25)
+	if err := templates.ExecuteTemplate(&b, "server-stats", []ServerStat{stat}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `<dd class="bar" aria-hidden="true"><span style="--usage: 42.2%"></span></dd>`) {
+		t.Errorf("missing bar in\n%s", b.String())
+	}
+	stat.setUsage(140)
+	if stat.Usage != 100 {
+		t.Errorf("usage over 100%%: got %v", stat.Usage)
 	}
 }
 
@@ -222,6 +340,7 @@ func TestServerHandlersHostNet(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
 		"tcp":      procTCP,
+		"tcp6":     procTCP6,
 		"udp":      procUDP,
 		"if_inet6": "fd7a115ca1e0000000000000f30151db 04 80 00 80 tailscale0\n",
 	}
@@ -233,10 +352,68 @@ func TestServerHandlersHostNet(t *testing.T) {
 	s := &serverStatus{hostNetDir: dir}
 	rec := httptest.NewRecorder()
 	s.handleNetwork(rec, httptest.NewRequest("GET", "/server/network", nil))
-	body := rec.Body.String()
-	for _, want := range []string{"Tailscale IPv6</dt>", ">assigned</dd>", "Local-only ports", `title="tcp on 127.0.0.1">8080<`, `title="tcp on 0.0.0.0">22<`, "Bound doesn"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("missing %q in\n%s", want, body)
+	if body := rec.Body.String(); !strings.Contains(body, "Tailscale IPv6</dt>") || !strings.Contains(body, ">assigned</dd>") {
+		t.Errorf("network:\n%s", body)
+	}
+
+	s.bindings = func() ([]portBinding, error) {
+		return publishedBindings([]dockerContainer{testContainer("/proxy", "100.65.81.106", 443, "tcp")}), nil
+	}
+	ports := func(query string) string {
+		rec := httptest.NewRecorder()
+		s.handlePorts(rec, httptest.NewRequest("GET", "/server/ports"+query, nil))
+		if rec.Code != 200 {
+			t.Errorf("%s: status %d", query, rec.Code)
 		}
+		return rec.Body.String()
+	}
+	rows := func(body string) int { return strings.Count(body, "<tr>") - 1 }
+
+	body := ports("")
+	for _, want := range []string{
+		`hx-get="/server/ports?filter=all"`,
+		`id="ports-filter-all" aria-pressed="true"`,
+		`>All <span class="count">7</span>`, `>Local <span class="count">4</span>`, `>Network <span class="count">3</span>`,
+		`<td>53 <span class="proto">UDP</span></td>`,
+		`<td>proxy</td>`,
+		`<span title="tcp on 0.0.0.0, ::">Network</span>`,
+		`<span title="tcp on 127.0.0.1">Local</span>`,
+		`>Show all 7</button>`, `aria-expanded="false"`,
+		"Bound doesn",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("default: missing %q in\n%s", want, body)
+		}
+	}
+	if n := rows(body); n != portsPreview {
+		t.Errorf("default: %d rows, want %d", n, portsPreview)
+	}
+	if strings.Contains(body, "41633") || strings.Contains(body, "Docker unavailable") {
+		t.Errorf("default: shows the 7th row or a Docker warning\n%s", body)
+	}
+
+	body = ports("?expanded=1")
+	if n := rows(body); n != 7 || !strings.Contains(body, ">Show less</button>") ||
+		!strings.Contains(body, `hx-get="/server/ports?filter=all&amp;expanded=1"`) ||
+		!strings.Contains(body, `id="ports-filter-local" aria-pressed="false"
+            hx-get="/server/ports?filter=local&amp;expanded=1"`) {
+		t.Errorf("expanded: %d rows\n%s", n, body)
+	}
+
+	body = ports("?filter=network")
+	if n := rows(body); n != 3 || strings.Contains(body, ">Local</span>") || strings.Contains(body, "ports-toggle") ||
+		!strings.Contains(body, `hx-get="/server/ports?filter=network"`) ||
+		!strings.Contains(body, `id="ports-filter-network" aria-pressed="true"`) {
+		t.Errorf("network filter: %d rows\n%s", n, body)
+	}
+
+	if body = ports("?filter=bogus"); !strings.Contains(body, `hx-get="/server/ports?filter=all"`) {
+		t.Errorf("unknown filter: want all\n%s", body)
+	}
+
+	s.bindings = func() ([]portBinding, error) { return nil, errors.New("no socket") }
+	body = ports("")
+	if !strings.Contains(body, "Docker unavailable") || strings.Contains(body, "<td>proxy</td>") || rows(body) != portsPreview {
+		t.Errorf("Docker unavailable:\n%s", body)
 	}
 }

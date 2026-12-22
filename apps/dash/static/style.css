@@ -32,7 +32,11 @@ body {
   overflow-wrap: anywhere;
 }
 
-.container[data-section="dash"] {
+.container[data-section="activity"] {
+  max-width: 880px;
+}
+
+.container[data-section="server"] {
   max-width: 1040px;
 }
 
@@ -154,38 +158,13 @@ textarea:focus-visible {
   color: var(--danger);
 }
 
-/* dash home */
-
-.layout {
-  display: grid;
-  gap: 32px 48px;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-@media (width >= 48rem) {
-  .layout {
-    grid-template-columns: 14rem minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-@media (width < 48rem) {
-  .sidebar {
-    padding-bottom: 24px;
-    border-bottom: 1px solid var(--line);
-  }
-}
-
-.layout main {
-  display: grid;
-  min-width: 0;
-}
+/* activity */
 
 .card {
   min-width: 0;
 }
 
-.layout main .card + .card {
+.activity .card + .card {
   margin-top: 24px;
   padding-top: 24px;
   border-top: 1px solid var(--line);
@@ -472,31 +451,56 @@ textarea {
   border-top: 1px solid var(--line);
 }
 
-/* server status */
+/* server */
 
-.sidebar .card + .card {
-  margin-top: 24px;
-  padding-top: 24px;
+.server-grid {
+  display: grid;
+  gap: 48px 72px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (width >= 48rem) {
+  .server-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .server-grid .resources {
+    grid-row: span 2;
+  }
+}
+
+.server .card header {
+  margin-block-end: 20px;
+}
+
+.server > .card {
+  margin-top: 56px;
+  padding-top: 40px;
   border-top: 1px solid var(--line);
 }
 
-.server > div + div {
-  margin-top: 6px;
+.resources > div + div {
+  margin-top: 20px;
+}
+
+.server .containers {
+  gap: 12px;
+  font-size: 1rem;
 }
 
 .stats {
   display: grid;
-  gap: 6px;
+  gap: 20px;
   margin: 0;
-  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .stats > div {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 8px;
+  gap: 8px 16px;
 }
 
 .stats dt {
@@ -506,7 +510,7 @@ textarea {
 .stats dd {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   text-align: end;
 }
@@ -516,15 +520,107 @@ textarea {
   font-style: italic;
 }
 
-.stats > .ports-row {
+.stats .bar {
   display: block;
+  grid-column: 1 / -1;
+  block-size: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: clip;
 }
 
-.ports {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.stats .bar span {
+  display: block;
+  block-size: 100%;
+  inline-size: var(--usage);
+  background: #8a8a8a;
+  transition: inline-size 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats .bar span {
+    transition: none;
+  }
+}
+
+.ports .pills {
+  margin-bottom: 20px;
+}
+
+.ports .pills button {
+  border-color: transparent;
+}
+
+.ports .pills button[aria-pressed="true"] {
+  background-color: var(--line);
+  color: var(--text);
+}
+
+.ports .count {
+  margin-inline-start: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ports table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.ports th {
+  padding: 0 16px 10px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: start;
+}
+
+.ports td {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.ports th:last-child,
+.ports td:last-child {
+  padding-inline-end: 0;
+}
+
+.ports tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ports .proto {
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.ports [title] {
+  text-decoration: underline dotted #555;
+  text-underline-offset: 0.25em;
+  cursor: help;
+}
+
+.ports .toggle {
+  margin-top: 16px;
+}
+
+.ports .meta {
+  margin-top: 20px;
+}
+
+@media (forced-colors: active) {
+  .stats .bar {
+    forced-color-adjust: none;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+  .stats .bar span {
+    background: CanvasText;
+  }
 }

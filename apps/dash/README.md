@@ -1,6 +1,6 @@
 # dash
 
-Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, LeetCode, OpenGym) and a sidebar with the status of every Docker container on the host. A second page, projects, is a backlog of Ed's project ideas with an API for agents (see `projects/README.md`). Progress is tracked in `roadmap.md`.
+Self-hosted personal dashboard backend in Go. Three pages: activity shows heatmaps (GitHub, LeetCode, OpenGym), server shows the host's resources, network, Docker containers and listening ports, and projects is a backlog of Ed's project ideas with an API for agents (see `projects/README.md`). Progress is tracked in `roadmap.md`.
 
 ## Principles
 
@@ -15,25 +15,28 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - Fetchers may return sparse data (only active days, e.g. LeetCode). The renderer owns the date range and fills missing days with 0.
 - Activity per source: GitHub contributions, LeetCode submissions, OpenGym minutes trained (workouts without times count as 1).
 - `main` reads config from env and registers fetchers as closures in `map[string]func() (Heatmap, error)`.
-- `GET /` renders the page shell. Each card loads itself with `hx-get` on load, so a slow source doesn't block the page.
+- `GET /` renders the activity page (heatmaps only, centered). Each card loads itself with `hx-get` on load, so a slow source doesn't block the page.
 - `GET /heatmap/{source}` and `POST /heatmap/{source}/refresh` return HTML fragments (no JSON API). They share one handler, configured with a max cache age (24h for GET, 10 min cooldown for refresh). Unknown source → 404, fetch error with no cache → 502 with an error fragment (htmx is configured to swap 4xx/5xx).
 - Renderer builds the last 53 weeks (Sunday columns, ending today) and gives each day a level 0–4 by quartile of the active days (like GitHub), so one huge day doesn't wash out the rest. Each week starting a new month (by its Sunday) gets an abbreviated month label above it, skipped when fewer than 3 weeks are left before the next label or the end, so labels never overlap. CSS maps levels to colors per source. Fetchers and cache store raw counts only.
 - Cache: lazy. Data stays in memory (mutex-guarded map) and is backed up to `cache.json` (gitignored). Refetch when older than max age. If the fetch fails, serve the stale data.
 - Known gap: the cooldown uses `LastSync`, which only moves on success, so refreshes while a source is down still hit it.
-- Docker sidebar: left of the cards (above them on narrow screens). `GET /docker` asks the Docker Engine API over the unix socket `/var/run/docker.sock` (`GET /containers/json?all=1`, standard library `net/http` with a unix dialer, no SDK) and returns a fragment: one row per container, name + status dot. It loads with `hx-get` on load and re-polls every 30s. No cache. Docker unreachable → 502 with a "Docker unavailable" fragment.
-- Server status: a compact card above the Docker sidebar on home. Three fragments poll only while the page is open: `GET /server/usage` every 5s (CPU, GPU, RAM), `GET /server/disk` and `GET /server/network` every 30s (internet, Tailscale IPv6 address, listening ports). No history, no background loop: CPU and GPU keep only the previous counter reading to compute a percentage since the last poll (or over 250ms when that's older than a minute). Each row that can't be read shows "unavailable" with the reason in its tooltip; the fragment still returns 200.
+- `GET /server` renders the server page: two columns on wide screens (Resources left; Network and Docker right), one column on narrow ones, then a full-width Listening ports table. Its fragments poll only while this page is open; the activity page doesn't poll.
+- Docker card: `GET /docker` asks the Docker Engine API over the unix socket `/var/run/docker.sock` (`GET /containers/json?all=1`, standard library `net/http` with a unix dialer, no SDK) and returns a fragment: one row per container, name + status dot. It loads with `hx-get` on load and re-polls every 30s. No cache. Docker unreachable → 502 with a "Docker unavailable" fragment.
+- Server status: `GET /server/usage` polls every 5s (CPU, GPU, RAM), `GET /server/disk`, `GET /server/network` (internet, Tailscale IPv6 address) and `GET /server/ports` every 30s. CPU, GPU, RAM and disk rows have a thin usage bar (decorative, `aria-hidden`; the text value is the source of truth, and the GPU row keeps its "GPU awake" label on Intel). No history, no background loop: CPU and GPU keep only the previous counter reading to compute a percentage since the last poll (or over 250ms when that's older than a minute). Each row that can't be read shows "unavailable" with the reason in its tooltip; the fragment still returns 200.
 - Server status sources (all passive reads of host data, no port scanning):
   - CPU: `/proc/stat`, RAM: `/proc/meminfo` (used = total − available; unavailable if either field is missing). Both are host-wide even inside a container.
   - GPU: amdgpu `gpu_busy_percent` (row "GPU"). Intel i915 has no utilization counter, so its row is labeled "GPU awake": the share of time outside the RC6 sleep state (`/sys/class/drm/card*/gt/gt0/rc6_residency_ms`), not how busy the GPU is. NVIDIA and others show unavailable.
   - Disk: `statfs` on `DISK_PATH` (default `/`). In the container `/` is the overlay, so it reports the filesystem holding Docker's data root (the host root on tekindar).
   - Internet: TCP connect to `1.1.1.1:443`, then `8.8.8.8:443`; the connect time is the latency. Offline only if both fail.
   - Tailscale IPv6: an address indicator only, not a connection state. "assigned" when an interface named `tailscale*` has an address in `fd7a:115c:a1e0::/48` (from `if_inet6`), otherwise "none". It says nothing about reaching peers or the control server, and shows "none" on hosts with IPv6 off. No Tailscale socket or CLI.
-  - Ports: listening TCP and unconnected UDP sockets from `tcp`, `udp`, `tcp6`, `udp6`. Loopback addresses are local-only, every other address is network-bound. Bound doesn't mean reachable: firewalls and NAT still apply. The tooltip lists the bind addresses.
-  - Tailscale and ports read the host's network tables from `HOST_NET` (default `/proc/net`). A container has its own network namespace, so the image sets `HOST_NET=/host/net`, and both rows stay unavailable unless the host's tables are mounted there (see Deploy).
-- Layout: `templates/layout.html` defines the page shell (`top`, `bottom`) with the header nav pills `dash | projects`, centered so they sit in the same spot on every page. `newLayout(section)` parses it with the active pill; dash's pages use `newLayout("dash")`, and `projects.Register` gets `newLayout("projects")` and adds its own pages on top.
+  - Ports: listening TCP and unconnected UDP sockets from `tcp`, `udp`, `tcp6`, `udp6`, one row per port, protocol and binding, sorted by port number (UDP rows are tagged). Binding is Local (loopback only) or Network (any other address); its tooltip lists the bind addresses. Bound doesn't mean reachable: firewalls and NAT still apply.
+  - Port services: from the Docker container list's published host bindings (`Ports` with a `PublicPort`). A row gets a container name only when every address it's bound on is published by that one container for the same port and protocol; no match or more than one container shows "—". Never guessed from well-known port numbers. If Docker is unreachable, every service is "—" with a note.
+  - Ports table state: All/Local/Network filter pills with counts, the first 6 rows unless expanded ("Show all N" / "Show less"). The state is in the fragment's query (`?filter=local&expanded=1`), and the fragment swaps itself (`outerHTML`) and polls its own URL, so it survives refreshes without extra JS. `hx-sync` drops a poll while a click is in flight and lets a click replace a poll in flight.
+  - Tailscale and ports read the host's network tables from `HOST_NET` (default `/proc/net`). A container has its own network namespace, so the image sets `HOST_NET=/host/net`, and the Tailscale row and ports table stay unavailable unless the host's tables are mounted there (see Deploy).
+- Layout: `templates/layout.html` defines the page shell (`top`, `bottom`) with the header nav pills `activity | server | projects`, centered so they sit in the same spot on every page. `newLayout(section)` parses it with the active pill; dash parses its templates twice (`dashTemplates("activity")` for the activity page and all fragments, `dashTemplates("server")` for the server page), and `projects.Register` gets `newLayout("projects")` and adds its own pages on top.
 - Projects: `/projects` (list, `?status=` filter), `/projects/new`, `/projects/{slug}`, and the agent API under `/api` (`GET /api` is the guide). Data is SQLite at `DB_PATH`.
 - `http.CrossOriginProtection` wraps the whole mux: there's no login, so it rejects cross-site browser writes. curl passes.
-- Style: dark only, follows Ed's portfolio (`#111` background, `#292929` lines and pills). Home uses a wider column for the heatmaps; projects pages keep 640px.
+- Style: dark only, follows Ed's portfolio (`#111` background, `#292929` lines and pills). Activity uses an 880px column for the heatmaps, server 1040px; projects pages keep 640px.
 - Dot colors: green = running and healthy or no health check; yellow = restarting, paused, unhealthy, or health check starting; red = everything else (exited, dead, created). Health comes from the `Health` field in the container list, added in Engine API v1.52 (Docker 29). On older engines, unhealthy containers show green.
 
 ## Files
@@ -41,9 +44,9 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `main.go`: env, fetchers map, routes, server
 - `heatmap.go`: shared types + `handleHeatmap`
 - `render.go`: templates, layout, grid building, levels, index page, embedded files
-- `docker.go`: Docker socket client, container list, status colors, `handleDocker`
-- `server.go`: server status readers (CPU, GPU, RAM, disk, internet, Tailscale, ports) and their handlers
-- `templates/`: `layout.html` (page shell + header), `index.html` (page), `heatmap.html` (card fragment + error), `docker.html` (sidebar fragment + error), `server.html` (server status fragments)
+- `docker.go`: Docker socket client, container list, status colors, published port bindings, `handleDocker`
+- `server.go`: server page, status readers (CPU, GPU, RAM, disk, internet, Tailscale, ports), port filter and service matching, and their handlers
+- `templates/`: `layout.html` (page shell + header), `index.html` (activity page), `heatmap.html` (card fragment + error), `docker.html` (container list fragment + error), `server.html` (server page + status and ports fragments)
 - `static/`: `style.css`, `favicon.svg`, `htmx.min.js` (htmx 2.0.11, vendored)
 - `cache.go`: in-memory cache with JSON file backup
 - `graphql.go`: generic GraphQL request/response types (shared by GitHub and LeetCode)
@@ -60,7 +63,7 @@ go run .                                # from apps/dash, so .env is found
 open http://localhost:8080
 ```
 
-Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080), optional `CACHE_PATH` (default `cache.json`), optional `DB_PATH` (projects SQLite, default `backlogger.db`, gitignored), optional `TZ` (progress entry headings), optional `HOST_NET` (host `/proc/net` view, default `/proc/net`), optional `DISK_PATH` (default `/`), `DOCKER_GID` (compose only, see below). Locally the sidebar uses `/var/run/docker.sock` directly, so your user needs access to it (e.g. be in the `docker` group).
+Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080), optional `CACHE_PATH` (default `cache.json`), optional `DB_PATH` (projects SQLite, default `backlogger.db`, gitignored), optional `TZ` (progress entry headings), optional `HOST_NET` (host `/proc/net` view, default `/proc/net`), optional `DISK_PATH` (default `/`), `DOCKER_GID` (compose only, see below). Locally the Docker card and port services use `/var/run/docker.sock` directly, so your user needs access to it (e.g. be in the `docker` group).
 
 ## Deploy (homelab)
 
@@ -73,11 +76,11 @@ docker compose up -d --build            # openGym must be running first
 - Cache lives in the `cache` volume at `/data/cache.json`, skipped by backups.
 - Projects DB lives in the `db` volume at `/db/backlogger.db`, backed up by `scripts/backup.sh`.
 - Agent API base URL: `http://127.0.0.1:8100` on the homelab machine, `https://tekindar.tail14cac9.ts.net:10000` elsewhere on the tailnet.
-- Docker sidebar: `compose.yaml` mounts `/var/run/docker.sock` and adds the container to the host's docker group with `group_add: ${DOCKER_GID}`. The image is distroless nonroot, so it needs the numeric gid; it differs per machine (`getent group docker | cut -d: -f3`, 961 on tekindar). Set `DOCKER_GID` in `.env`; compose refuses to start without it.
-- Security: access to the Docker socket is close to root on the host (anyone who can talk to it can start a privileged container). dash only reads the container list, and it's only reachable over Tailscale, never the public internet. Keep it that way.
+- Docker card and port services: `compose.yaml` mounts `/var/run/docker.sock` and adds the container to the host's docker group with `group_add: ${DOCKER_GID}`. The image is distroless nonroot, so it needs the numeric gid; it differs per machine (`getent group docker | cut -d: -f3`, 961 on tekindar). Set `DOCKER_GID` in `.env`; compose refuses to start without it.
+- Security: access to the Docker socket is close to root on the host (anyone who can talk to it can start a privileged container). dash only reads the container list (names, states and published ports), and it's only reachable over Tailscale, never the public internet. Keep it that way.
 - Server status: CPU, GPU, RAM, disk and internet work in the container without extra mounts (default bridge network, nonroot). Tailscale and ports need the host's network tables, so `compose.yaml` mounts PID 1's network directory read-only: `/proc/1/net:/host/net:ro` (the image sets `HOST_NET=/host/net`).
   - It gives no control (no sockets, no privileges, no host networking or PID namespace), but it exposes all of the host's network tables read-only: every socket with its addresses (including established connections), unix socket paths, routes and ARP. dash only reads `tcp`, `udp`, `tcp6`, `udp6` and `if_inet6`. Binding just those files fails: runc refuses per-file binds from `/proc/1/net` (`no such file or directory`).
-  - The mount pins the host's network namespace when the container starts. Remove the line and recreate the container to turn it off; both rows then show unavailable.
+  - The mount pins the host's network namespace when the container starts. Remove the line and recreate the container to turn it off; the Tailscale row and ports table then show unavailable.
 - Server status portability: built and checked on a Linux host (tekindar, Docker 29, runc).
   - Every source is a Linux `/proc` or `/sys` file. On another OS (e.g. `go run` on macOS) they show unavailable; disk (`statfs`) and internet still work.
   - `/proc/1/net` must be the real host's PID 1. On Docker Desktop (macOS/Windows) it's the Linux VM's, so ports and the Tailscale address would describe the VM, not the computer, and CPU/RAM/disk would be the VM's too. Rootless Docker or user-namespace remapping may not be able to bind it; then `compose up` fails until the line is removed.
