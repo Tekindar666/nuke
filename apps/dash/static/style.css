@@ -471,3 +471,60 @@ textarea {
   border: 0;
   border-top: 1px solid var(--line);
 }
+
+/* server status */
+
+.sidebar .card + .card {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.server > div + div {
+  margin-top: 6px;
+}
+
+.stats {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.stats dt {
+  color: var(--text-secondary);
+}
+
+.stats dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  text-align: end;
+}
+
+.stats .unavailable {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.stats > .ports-row {
+  display: block;
+}
+
+.ports {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

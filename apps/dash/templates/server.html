@@ -1,0 +1,46 @@
+{{define "server-stats"}}
+<dl class="stats">
+  {{- range .}}
+  {{template "server-stat" .}}
+  {{- end}}
+</dl>
+{{end}}
+
+{{define "server-stat"}}
+<div>
+  <dt>{{.Label}}</dt>
+  {{- if .Unavailable}}
+  <dd class="unavailable" title="{{.Unavailable}}">unavailable</dd>
+  {{- else}}
+  <dd{{with .Note}} title="{{.}}"{{end}}>{{with .Color}}<span class="dot" data-color="{{.}}" aria-hidden="true"></span>{{end}}{{.Value}}</dd>
+  {{- end}}
+</div>
+{{end}}
+
+{{define "server-network"}}
+<dl class="stats">
+  {{- range .Stats}}
+  {{template "server-stat" .}}
+  {{- end}}
+  {{- if .PortsUnavailable}}
+  <div>
+    <dt>Ports</dt>
+    <dd class="unavailable" title="{{.PortsUnavailable}}">unavailable</dd>
+  </div>
+  {{- else}}
+  <div class="ports-row">
+    <dt>Local-only ports</dt>
+    <dd>{{template "server-ports" .Local}}</dd>
+  </div>
+  <div class="ports-row">
+    <dt>Network-bound ports</dt>
+    <dd>{{template "server-ports" .Network}}</dd>
+  </div>
+  {{- end}}
+</dl>
+{{- if not .PortsUnavailable}}
+<p class="meta">Bound doesn't mean reachable: firewalls and NAT still apply.</p>
+{{- end}}
+{{end}}
+
+{{define "server-ports"}}<ul class="ports">{{range .}}<li title="{{.Addrs}}">{{.Name}}</li>{{else}}<li>none</li>{{end}}</ul>{{end}}

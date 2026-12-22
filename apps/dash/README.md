@@ -21,6 +21,15 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - Cache: lazy. Data stays in memory (mutex-guarded map) and is backed up to `cache.json` (gitignored). Refetch when older than max age. If the fetch fails, serve the stale data.
 - Known gap: the cooldown uses `LastSync`, which only moves on success, so refreshes while a source is down still hit it.
 - Docker sidebar: left of the cards (above them on narrow screens). `GET /docker` asks the Docker Engine API over the unix socket `/var/run/docker.sock` (`GET /containers/json?all=1`, standard library `net/http` with a unix dialer, no SDK) and returns a fragment: one row per container, name + status dot. It loads with `hx-get` on load and re-polls every 30s. No cache. Docker unreachable → 502 with a "Docker unavailable" fragment.
+- Server status: a compact card above the Docker sidebar on home. Three fragments poll only while the page is open: `GET /server/usage` every 5s (CPU, GPU, RAM), `GET /server/disk` and `GET /server/network` every 30s (internet, Tailscale IPv6 address, listening ports). No history, no background loop: CPU and GPU keep only the previous counter reading to compute a percentage since the last poll (or over 250ms when that's older than a minute). Each row that can't be read shows "unavailable" with the reason in its tooltip; the fragment still returns 200.
+- Server status sources (all passive reads of host data, no port scanning):
+  - CPU: `/proc/stat`, RAM: `/proc/meminfo` (used = total − available; unavailable if either field is missing). Both are host-wide even inside a container.
+  - GPU: amdgpu `gpu_busy_percent` (row "GPU"). Intel i915 has no utilization counter, so its row is labeled "GPU awake": the share of time outside the RC6 sleep state (`/sys/class/drm/card*/gt/gt0/rc6_residency_ms`), not how busy the GPU is. NVIDIA and others show unavailable.
+  - Disk: `statfs` on `DISK_PATH` (default `/`). In the container `/` is the overlay, so it reports the filesystem holding Docker's data root (the host root on tekindar).
+  - Internet: TCP connect to `1.1.1.1:443`, then `8.8.8.8:443`; the connect time is the latency. Offline only if both fail.
+  - Tailscale IPv6: an address indicator only, not a connection state. "assigned" when an interface named `tailscale*` has an address in `fd7a:115c:a1e0::/48` (from `if_inet6`), otherwise "none". It says nothing about reaching peers or the control server, and shows "none" on hosts with IPv6 off. No Tailscale socket or CLI.
+  - Ports: listening TCP and unconnected UDP sockets from `tcp`, `udp`, `tcp6`, `udp6`. Loopback addresses are local-only, every other address is network-bound. Bound doesn't mean reachable: firewalls and NAT still apply. The tooltip lists the bind addresses.
+  - Tailscale and ports read the host's network tables from `HOST_NET` (default `/proc/net`). A container has its own network namespace, so the image sets `HOST_NET=/host/net`, and both rows stay unavailable unless the host's tables are mounted there (see Deploy).
 - Layout: `templates/layout.html` defines the page shell (`top`, `bottom`) with the header nav pills `dash | projects`, centered so they sit in the same spot on every page. `newLayout(section)` parses it with the active pill; dash's pages use `newLayout("dash")`, and `projects.Register` gets `newLayout("projects")` and adds its own pages on top.
 - Projects: `/projects` (list, `?status=` filter), `/projects/new`, `/projects/{slug}`, and the agent API under `/api` (`GET /api` is the guide). Data is SQLite at `DB_PATH`.
 - `http.CrossOriginProtection` wraps the whole mux: there's no login, so it rejects cross-site browser writes. curl passes.
@@ -33,7 +42,8 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `heatmap.go`: shared types + `handleHeatmap`
 - `render.go`: templates, layout, grid building, levels, index page, embedded files
 - `docker.go`: Docker socket client, container list, status colors, `handleDocker`
-- `templates/`: `layout.html` (page shell + header), `index.html` (page), `heatmap.html` (card fragment + error), `docker.html` (sidebar fragment + error)
+- `server.go`: server status readers (CPU, GPU, RAM, disk, internet, Tailscale, ports) and their handlers
+- `templates/`: `layout.html` (page shell + header), `index.html` (page), `heatmap.html` (card fragment + error), `docker.html` (sidebar fragment + error), `server.html` (server status fragments)
 - `static/`: `style.css`, `favicon.svg`, `htmx.min.js` (htmx 2.0.11, vendored)
 - `cache.go`: in-memory cache with JSON file backup
 - `graphql.go`: generic GraphQL request/response types (shared by GitHub and LeetCode)
@@ -50,7 +60,7 @@ go run .                                # from apps/dash, so .env is found
 open http://localhost:8080
 ```
 
-Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080), optional `CACHE_PATH` (default `cache.json`), optional `DB_PATH` (projects SQLite, default `backlogger.db`, gitignored), optional `TZ` (progress entry headings), `DOCKER_GID` (compose only, see below). Locally the sidebar uses `/var/run/docker.sock` directly, so your user needs access to it (e.g. be in the `docker` group).
+Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080), optional `CACHE_PATH` (default `cache.json`), optional `DB_PATH` (projects SQLite, default `backlogger.db`, gitignored), optional `TZ` (progress entry headings), optional `HOST_NET` (host `/proc/net` view, default `/proc/net`), optional `DISK_PATH` (default `/`), `DOCKER_GID` (compose only, see below). Locally the sidebar uses `/var/run/docker.sock` directly, so your user needs access to it (e.g. be in the `docker` group).
 
 ## Deploy (homelab)
 
@@ -65,4 +75,12 @@ docker compose up -d --build            # openGym must be running first
 - Agent API base URL: `http://127.0.0.1:8100` on the homelab machine, `https://tekindar.tail14cac9.ts.net:10000` elsewhere on the tailnet.
 - Docker sidebar: `compose.yaml` mounts `/var/run/docker.sock` and adds the container to the host's docker group with `group_add: ${DOCKER_GID}`. The image is distroless nonroot, so it needs the numeric gid; it differs per machine (`getent group docker | cut -d: -f3`, 961 on tekindar). Set `DOCKER_GID` in `.env`; compose refuses to start without it.
 - Security: access to the Docker socket is close to root on the host (anyone who can talk to it can start a privileged container). dash only reads the container list, and it's only reachable over Tailscale, never the public internet. Keep it that way.
+- Server status: CPU, GPU, RAM, disk and internet work in the container without extra mounts (default bridge network, nonroot). Tailscale and ports need the host's network tables, so `compose.yaml` mounts PID 1's network directory read-only: `/proc/1/net:/host/net:ro` (the image sets `HOST_NET=/host/net`).
+  - It gives no control (no sockets, no privileges, no host networking or PID namespace), but it exposes all of the host's network tables read-only: every socket with its addresses (including established connections), unix socket paths, routes and ARP. dash only reads `tcp`, `udp`, `tcp6`, `udp6` and `if_inet6`. Binding just those files fails: runc refuses per-file binds from `/proc/1/net` (`no such file or directory`).
+  - The mount pins the host's network namespace when the container starts. Remove the line and recreate the container to turn it off; both rows then show unavailable.
+- Server status portability: built and checked on a Linux host (tekindar, Docker 29, runc).
+  - Every source is a Linux `/proc` or `/sys` file. On another OS (e.g. `go run` on macOS) they show unavailable; disk (`statfs`) and internet still work.
+  - `/proc/1/net` must be the real host's PID 1. On Docker Desktop (macOS/Windows) it's the Linux VM's, so ports and the Tailscale address would describe the VM, not the computer, and CPU/RAM/disk would be the VM's too. Rootless Docker or user-namespace remapping may not be able to bind it; then `compose up` fails until the line is removed.
+  - Socket addresses are decoded as little-endian (x86, arm64). On a big-endian host they'd be wrong.
+  - The GPU row covers amdgpu and Intel i915 only.
 - `compose.yaml` overrides `OPENGYM_URL` to `http://web` (openGym's nginx on the shared `opengym_default` network). Workaround until TEK-44.
