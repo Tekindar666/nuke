@@ -13,6 +13,10 @@
   accent-color: var(--text);
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   background-color: #111;
@@ -43,6 +47,10 @@ body {
 
 .header {
   margin-bottom: 32px;
+}
+
+.header .pills {
+  justify-content: center;
 }
 
 h1 {
@@ -204,11 +212,18 @@ textarea:focus-visible {
 .grid {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(7, auto);
+  grid-template-rows: auto repeat(7, auto);
   grid-auto-columns: minmax(6px, 1fr);
   gap: var(--gap);
   overflow-x: auto;
   padding-block-end: 2px;
+}
+
+.month {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .cell {

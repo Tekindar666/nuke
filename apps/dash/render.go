@@ -44,9 +44,15 @@ type Cell struct {
 	Level    int
 }
 
+// Month is the label above the column, empty when the column doesn't start a labeled month.
+type Week struct {
+	Month string
+	Days  []Cell
+}
+
 type HeatmapView struct {
 	Source   SourceInfo
-	Weeks    [][]Cell
+	Weeks    []Week
 	Total    int
 	LastSync time.Time
 }
@@ -86,20 +92,46 @@ func buildView(h Heatmap, today time.Time) HeatmapView {
 	}
 
 	q := quartiles(active)
-	var weeks [][]Cell
+	var weeks []Week
 	for i := 0; i < len(cells); i += 7 {
-		week := cells[i:min(i+7, len(cells))]
-		for j := range week {
-			week[j].Level = level(week[j].Activity, q)
+		days := cells[i:min(i+7, len(cells))]
+		for j := range days {
+			days[j].Level = level(days[j].Activity, q)
 		}
-		weeks = append(weeks, week)
+		weeks = append(weeks, Week{Days: days})
 	}
+	labelMonths(weeks, start)
 
 	return HeatmapView{
 		Source:   sourceInfo(h.Source),
 		Weeks:    weeks,
 		Total:    total,
 		LastSync: h.LastSync,
+	}
+}
+
+// A label needs this many columns before the next label (or the grid's end) to fit without overlap
+// when columns are at their narrowest.
+const minLabelWeeks = 3
+
+// labelMonths labels each column whose Sunday starts a new month (and the first column), like GitHub.
+// Months too short to fit their label, usually the partial first and last ones, stay unlabeled.
+func labelMonths(weeks []Week, start time.Time) {
+	var starts []int
+	for i := range weeks {
+		sunday := start.AddDate(0, 0, 7*i)
+		if i == 0 || sunday.Month() != start.AddDate(0, 0, 7*(i-1)).Month() {
+			starts = append(starts, i)
+		}
+	}
+	for k, i := range starts {
+		next := len(weeks)
+		if k+1 < len(starts) {
+			next = starts[k+1]
+		}
+		if next-i >= minLabelWeeks {
+			weeks[i].Month = start.AddDate(0, 0, 7*i).Format("Jan")
+		}
 	}
 }
 

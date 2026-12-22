@@ -17,11 +17,11 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `main` reads config from env and registers fetchers as closures in `map[string]func() (Heatmap, error)`.
 - `GET /` renders the page shell. Each card loads itself with `hx-get` on load, so a slow source doesn't block the page.
 - `GET /heatmap/{source}` and `POST /heatmap/{source}/refresh` return HTML fragments (no JSON API). They share one handler, configured with a max cache age (24h for GET, 10 min cooldown for refresh). Unknown source → 404, fetch error with no cache → 502 with an error fragment (htmx is configured to swap 4xx/5xx).
-- Renderer builds the last 53 weeks (Sunday columns, ending today) and gives each day a level 0–4 by quartile of the active days (like GitHub), so one huge day doesn't wash out the rest. CSS maps levels to colors per source. Fetchers and cache store raw counts only.
+- Renderer builds the last 53 weeks (Sunday columns, ending today) and gives each day a level 0–4 by quartile of the active days (like GitHub), so one huge day doesn't wash out the rest. Each week starting a new month (by its Sunday) gets an abbreviated month label above it, skipped when fewer than 3 weeks are left before the next label or the end, so labels never overlap. CSS maps levels to colors per source. Fetchers and cache store raw counts only.
 - Cache: lazy. Data stays in memory (mutex-guarded map) and is backed up to `cache.json` (gitignored). Refetch when older than max age. If the fetch fails, serve the stale data.
 - Known gap: the cooldown uses `LastSync`, which only moves on success, so refreshes while a source is down still hit it.
 - Docker sidebar: left of the cards (above them on narrow screens). `GET /docker` asks the Docker Engine API over the unix socket `/var/run/docker.sock` (`GET /containers/json?all=1`, standard library `net/http` with a unix dialer, no SDK) and returns a fragment: one row per container, name + status dot. It loads with `hx-get` on load and re-polls every 30s. No cache. Docker unreachable → 502 with a "Docker unavailable" fragment.
-- Layout: `templates/layout.html` defines the page shell (`top`, `bottom`) with the header nav pills `dash | projects`. `newLayout(section)` parses it with the active pill; dash's pages use `newLayout("dash")`, and `projects.Register` gets `newLayout("projects")` and adds its own pages on top.
+- Layout: `templates/layout.html` defines the page shell (`top`, `bottom`) with the header nav pills `dash | projects`, centered so they sit in the same spot on every page. `newLayout(section)` parses it with the active pill; dash's pages use `newLayout("dash")`, and `projects.Register` gets `newLayout("projects")` and adds its own pages on top.
 - Projects: `/projects` (list, `?status=` filter), `/projects/new`, `/projects/{slug}`, and the agent API under `/api` (`GET /api` is the guide). Data is SQLite at `DB_PATH`.
 - `http.CrossOriginProtection` wraps the whole mux: there's no login, so it rejects cross-site browser writes. curl passes.
 - Style: dark only, follows Ed's portfolio (`#111` background, `#292929` lines and pills). Home uses a wider column for the heatmaps; projects pages keep 640px.
@@ -34,7 +34,7 @@ Self-hosted personal dashboard backend in Go. Shows activity heatmaps (GitHub, L
 - `render.go`: templates, layout, grid building, levels, index page, embedded files
 - `docker.go`: Docker socket client, container list, status colors, `handleDocker`
 - `templates/`: `layout.html` (page shell + header), `index.html` (page), `heatmap.html` (card fragment + error), `docker.html` (sidebar fragment + error)
-- `static/`: `style.css`, `htmx.min.js` (htmx 2.0.11, vendored)
+- `static/`: `style.css`, `favicon.svg`, `htmx.min.js` (htmx 2.0.11, vendored)
 - `cache.go`: in-memory cache with JSON file backup
 - `graphql.go`: generic GraphQL request/response types (shared by GitHub and LeetCode)
 - `github.go`: GitHub GraphQL fetcher

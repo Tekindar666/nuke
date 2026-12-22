@@ -1,6 +1,8 @@
 {{define "heatmap"}}
 <div class="grid" role="img" aria-label="{{.Source.Title}}: {{.Total}} {{.Source.Unit}} in the last year">
-  {{- range .Weeks}}{{range .}}
+  {{- range .Weeks}}
+  <span class="month">{{.Month}}</span>
+  {{- range .Days}}
   <span class="cell" data-level="{{.Level}}" title="{{.Date}}: {{.Activity}} {{$.Source.Unit}}"></span>
   {{- end}}{{end}}
 </div>
