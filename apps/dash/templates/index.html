@@ -2,6 +2,16 @@
   <div class="layout">
     <h1 class="visually-hidden">Dashboard</h1>
     <aside class="sidebar">
+      <section class="card server" aria-labelledby="title-server">
+        <header>
+          <h2 id="title-server">Server</h2>
+        </header>
+        <div hx-get="/server/usage" hx-trigger="load, every 5s">
+          <p class="meta">Loading…</p>
+        </div>
+        <div hx-get="/server/disk" hx-trigger="load, every 30s"></div>
+        <div hx-get="/server/network" hx-trigger="load, every 30s"></div>
+      </section>
       <section class="card" aria-labelledby="title-docker">
         <header>
           <h2 id="title-docker">Docker</h2>

@@ -41,6 +41,10 @@ func main() {
 	http.HandleFunc("GET /heatmap/{source}", handleHeatmap(fetchers, cache, 24*time.Hour))
 	http.HandleFunc("POST /heatmap/{source}/refresh", handleHeatmap(fetchers, cache, 10*time.Minute))
 	http.HandleFunc("GET /docker", handleDocker)
+	server := newServerStatus(os.Getenv("HOST_NET"), os.Getenv("DISK_PATH"))
+	http.HandleFunc("GET /server/usage", server.handleUsage)
+	http.HandleFunc("GET /server/disk", server.handleDisk)
+	http.HandleFunc("GET /server/network", server.handleNetwork)
 
 	http.Handle("GET /static/", http.FileServerFS(staticFS))
 

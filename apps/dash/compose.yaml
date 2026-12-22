@@ -19,6 +19,8 @@ services:
       - db:/db
       # Docker sidebar. Read access to the socket is close to root on the host.
       - /var/run/docker.sock:/var/run/docker.sock
+      # Server status: host network tables (sockets, Tailscale address), read-only. See README.
+      - /proc/1/net:/host/net:ro
     # The image runs as nonroot, so it needs the host's docker group by numeric ID.
     group_add:
       - "${DOCKER_GID:?set DOCKER_GID to the host docker group id}"

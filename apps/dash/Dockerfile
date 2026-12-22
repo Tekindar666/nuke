@@ -17,8 +17,11 @@ COPY --from=build /dash /dash
 COPY --from=build --chown=nonroot:nonroot /data /data
 COPY --from=build --chown=nonroot:nonroot /db /db
 
+# HOST_NET: the container's /proc/net shows only its own sockets, so host ports and
+# Tailscale stay unavailable unless the host's tables are mounted there (see README).
 ENV PORT=8080 \
     CACHE_PATH=/data/cache.json \
-    DB_PATH=/db/backlogger.db
+    DB_PATH=/db/backlogger.db \
+    HOST_NET=/host/net
 EXPOSE 8080
 ENTRYPOINT ["/dash"]
