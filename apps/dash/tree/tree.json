@@ -4,15 +4,72 @@
       "name": "typescript",
       "topics": [
         {
-          "name": "read effective typescript",
-          "done": true
+          "name": "learning typescript part I",
+          "done": true,
+          "link": "https://www.oreilly.com/library/view/learning-typescript/9781098110321/part01.html"
         },
         {
-          "name": "generics and conditional types",
-          "done": true
+          "name": "learning typescript part II (ch. 5-10)",
+          "done": false,
+          "link": "https://www.oreilly.com/library/view/learning-typescript/9781098110321/part02.html"
         },
         {
-          "name": "type a small library end to end",
+          "name": "learning typescript part III",
+          "done": false,
+          "link": "https://www.oreilly.com/library/view/learning-typescript/9781098110321/part03.html"
+        },
+        {
+          "name": "learning typescript part IV",
+          "done": false,
+          "link": "https://www.oreilly.com/library/view/learning-typescript/9781098110321/part04.html"
+        },
+        {
+          "name": "type-challenges: easy set",
+          "done": false,
+          "link": "https://github.com/type-challenges/type-challenges"
+        }
+      ]
+    },
+    {
+      "name": "nextjs",
+      "topics": [
+        {
+          "name": "react.dev learn: describing the UI + adding interactivity",
+          "done": false,
+          "link": "https://react.dev/learn"
+        },
+        {
+          "name": "react.dev learn: managing state",
+          "done": false,
+          "link": "https://react.dev/learn/managing-state"
+        },
+        {
+          "name": "react.dev learn: escape hatches",
+          "done": false,
+          "link": "https://react.dev/learn/escape-hatches"
+        },
+        {
+          "name": "modern react: suspense, transitions, use, actions, server components",
+          "done": false,
+          "link": "https://react.dev/blog/2024/12/05/react-19"
+        },
+        {
+          "name": "next.js learn course",
+          "done": false,
+          "link": "https://nextjs.org/learn/dashboard-app"
+        },
+        {
+          "name": "next.js docs: app router getting started",
+          "done": false,
+          "link": "https://nextjs.org/docs/app/getting-started"
+        },
+        {
+          "name": "next.js docs: rendering and caching",
+          "done": false,
+          "link": "https://nextjs.org/docs/app/getting-started/caching"
+        },
+        {
+          "name": "rework a tekindar page with what i learned",
           "done": false
         }
       ]
@@ -21,19 +78,32 @@
       "name": "go",
       "topics": [
         {
-          "name": "tour of go",
-          "done": true
+          "name": "a tour of go",
+          "done": false,
+          "link": "https://go.dev/tour/"
         },
         {
-          "name": "concurrency patterns",
-          "done": false
+          "name": "effective go",
+          "done": false,
+          "link": "https://go.dev/doc/effective_go"
         },
         {
-          "name": "write a dash page",
-          "done": false
+          "name": "go by example: errors, interfaces, generics, goroutines, context",
+          "done": false,
+          "link": "https://gobyexample.com/"
         },
         {
-          "name": "read the standard library net/http",
+          "name": "go blog: pipelines",
+          "done": false,
+          "link": "https://go.dev/blog/pipelines"
+        },
+        {
+          "name": "go blog: context",
+          "done": false,
+          "link": "https://go.dev/blog/context"
+        },
+        {
+          "name": "build a dash feature by hand",
           "done": false
         }
       ]
@@ -43,7 +113,7 @@
       "topics": [
         {
           "name": "50 leetcode mediums",
-          "done": false
+          "done": true
         },
         {
           "name": "system design primer",
