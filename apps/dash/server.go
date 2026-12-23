@@ -118,6 +118,10 @@ func (s *serverStatus) handleUsage(w http.ResponseWriter, r *http.Request) {
 	writeServer(w, "server-stats", []ServerStat{s.cpuStat(), s.gpuStat(), s.ramStat()})
 }
 
+func (s *serverStatus) handleTemps(w http.ResponseWriter, r *http.Request) {
+	writeServer(w, "server-stats", s.tempStats())
+}
+
 func (s *serverStatus) handleDisk(w http.ResponseWriter, r *http.Request) {
 	writeServer(w, "server-stats", []ServerStat{s.diskStat()})
 }
@@ -336,6 +340,45 @@ func (s *serverStatus) gpuStat() ServerStat {
 	}
 	stat.Unavailable = "no GPU with a readable usage counter (amdgpu or Intel i915)"
 	return stat
+}
+
+// tempSensor is one hwmon reading, matched by driver name and label suffix.
+// The labels are tekindar's (Intel MacBook): the i915 GPU has no sensor of its own,
+// so GPU is the SMC's graphics core reading inside the CPU package, and RAM is a sensor near the memory.
+type tempSensor struct {
+	label, driver, suffix, note string
+}
+
+var tempSensors = []tempSensor{
+	{"CPU temp", "coretemp", "Package id 0", "coretemp: CPU package"},
+	{"GPU temp", "macsmc_hwmon", "(TCGC)", "SMC: graphics cores inside the CPU package"},
+	{"RAM temp", "macsmc_hwmon", "(TM0P)", "SMC: sensor near the memory, not the chips themselves"},
+}
+
+func (s *serverStatus) tempStats() []ServerStat {
+	labels, _ := filepath.Glob(filepath.Join(s.sysDir, "class/hwmon/hwmon*/temp*_label"))
+	stats := make([]ServerStat, len(tempSensors))
+	for i, sensor := range tempSensors {
+		stats[i] = ServerStat{Label: sensor.label, Unavailable: "no " + sensor.driver + " sensor labeled " + sensor.suffix}
+		for _, labelPath := range labels {
+			dir := filepath.Dir(labelPath)
+			driver, _ := os.ReadFile(filepath.Join(dir, "name"))
+			label, _ := os.ReadFile(labelPath)
+			if strings.TrimSpace(string(driver)) != sensor.driver || !strings.HasSuffix(strings.TrimSpace(string(label)), sensor.suffix) {
+				continue
+			}
+			milli, err := readUint(strings.TrimSuffix(labelPath, "_label") + "_input")
+			if err != nil {
+				stats[i].Unavailable = "can't read " + sensor.driver + " " + sensor.suffix
+				break
+			}
+			stats[i].Unavailable = ""
+			stats[i].Value = fmt.Sprintf("%.0f °C", float64(milli)/1000)
+			stats[i].Note = sensor.note
+			break
+		}
+	}
+	return stats
 }
 
 func readUint(path string) (uint64, error) {

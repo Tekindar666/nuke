@@ -22,10 +22,11 @@ Self-hosted personal dashboard backend in Go. Four pages: activity shows heatmap
 - Known gap: the cooldown uses `LastSync`, which only moves on success, so refreshes while a source is down still hit it.
 - `GET /server` renders the server page: two columns on wide screens (Resources left; Network and Docker right), one column on narrow ones, then a full-width Listening ports table. Its fragments poll only while this page is open; the activity page doesn't poll.
 - Docker card: `GET /docker` asks the Docker Engine API over the unix socket `/var/run/docker.sock` (`GET /containers/json?all=1`, standard library `net/http` with a unix dialer, no SDK) and returns a fragment: one row per container, name + status dot. It loads with `hx-get` on load and re-polls every 30s. No cache. Docker unreachable → 502 with a "Docker unavailable" fragment.
-- Server status: `GET /server/usage` polls every 5s (CPU, GPU, RAM), `GET /server/disk`, `GET /server/network` (internet, Tailscale IPv6 address) and `GET /server/ports` every 30s. CPU, GPU, RAM and disk rows have a thin usage bar (decorative, `aria-hidden`; the text value is the source of truth, and the GPU row keeps its "GPU awake" label on Intel). No history, no background loop: CPU and GPU keep only the previous counter reading to compute a percentage since the last poll (or over 250ms when that's older than a minute). Each row that can't be read shows "unavailable" with the reason in its tooltip; the fragment still returns 200.
+- Server status: `GET /server/usage` polls every 5s (CPU, GPU, RAM) and `GET /server/temps` every 5s (CPU, GPU and RAM temperatures, shown below disk), `GET /server/disk`, `GET /server/network` (internet, Tailscale IPv6 address) and `GET /server/ports` every 30s. CPU, GPU, RAM and disk rows have a thin usage bar (decorative, `aria-hidden`; the text value is the source of truth, and the GPU row keeps its "GPU awake" label on Intel). No history, no background loop: CPU and GPU keep only the previous counter reading to compute a percentage since the last poll (or over 250ms when that's older than a minute). Each row that can't be read shows "unavailable" with the reason in its tooltip; the fragment still returns 200.
 - Server status sources (all passive reads of host data, no port scanning):
   - CPU: `/proc/stat`, RAM: `/proc/meminfo` (used = total − available; unavailable if either field is missing). Both are host-wide even inside a container.
   - GPU: amdgpu `gpu_busy_percent` (row "GPU"). Intel i915 has no utilization counter, so its row is labeled "GPU awake": the share of time outside the RC6 sleep state (`/sys/class/drm/card*/gt/gt0/rc6_residency_ms`), not how busy the GPU is. NVIDIA and others show unavailable.
+  - Temperatures: hwmon sensors in `/sys/class/hwmon/hwmon*/`, matched by driver `name` and `temp*_label`. tekindar only (Intel MacBook): CPU is `coretemp` "Package id 0"; GPU is the Mac SMC's (`macsmc_hwmon`) `TCGC`, the graphics cores inside the CPU package, since i915 reports no temperature; RAM is the SMC's `TM0P`, a sensor near the memory, not the chips. Other machines show unavailable. No usage bar.
   - Disk: `statfs` on `DISK_PATH` (default `/`). In the container `/` is the overlay, so it reports the filesystem holding Docker's data root (the host root on tekindar).
   - Internet: TCP connect to `1.1.1.1:443`, then `8.8.8.8:443`; the connect time is the latency. Offline only if both fail.
   - Tailscale IPv6: an address indicator only, not a connection state. "assigned" when an interface named `tailscale*` has an address in `fd7a:115c:a1e0::/48` (from `if_inet6`), otherwise "none". It says nothing about reaching peers or the control server, and shows "none" on hosts with IPv6 off. No Tailscale socket or CLI.
@@ -46,7 +47,7 @@ Self-hosted personal dashboard backend in Go. Four pages: activity shows heatmap
 - `heatmap.go`: shared types + `handleHeatmap`
 - `render.go`: templates, layout, grid building, levels, index page, embedded files
 - `docker.go`: Docker socket client, container list, status colors, published port bindings, `handleDocker`
-- `server.go`: server page, status readers (CPU, GPU, RAM, disk, internet, Tailscale, ports), port filter and service matching, and their handlers
+- `server.go`: server page, status readers (CPU, GPU, RAM, temperatures, disk, internet, Tailscale, ports), port filter and service matching, and their handlers
 - `templates/`: `layout.html` (page shell + header), `index.html` (activity page), `heatmap.html` (card fragment + error), `docker.html` (container list fragment + error), `server.html` (server page + status and ports fragments)
 - `static/`: `style.css`, `favicon.svg`, `htmx.min.js` (htmx 2.0.11, vendored)
 - `cache.go`: in-memory cache with JSON file backup
@@ -90,5 +91,5 @@ docker compose up -d --build            # openGym must be running first
   - Every source is a Linux `/proc` or `/sys` file. On another OS (e.g. `go run` on macOS) they show unavailable; disk (`statfs`) and internet still work.
   - `/proc/1/net` must be the real host's PID 1. On Docker Desktop (macOS/Windows) it's the Linux VM's, so ports and the Tailscale address would describe the VM, not the computer, and CPU/RAM/disk would be the VM's too. Rootless Docker or user-namespace remapping may not be able to bind it; then `compose up` fails until the line is removed.
   - Socket addresses are decoded as little-endian (x86, arm64). On a big-endian host they'd be wrong.
-  - The GPU row covers amdgpu and Intel i915 only.
+  - The GPU row covers amdgpu and Intel i915 only. The temperature rows cover tekindar's sensors only.
 - `compose.yaml` overrides `OPENGYM_URL` to `http://web` (openGym's nginx on the shared `opengym_default` network). Workaround until TEK-44.

@@ -46,6 +46,7 @@ func main() {
 	http.HandleFunc("GET /server", handleServerPage)
 	http.HandleFunc("GET /server/usage", server.handleUsage)
 	http.HandleFunc("GET /server/disk", server.handleDisk)
+	http.HandleFunc("GET /server/temps", server.handleTemps)
 	http.HandleFunc("GET /server/network", server.handleNetwork)
 	http.HandleFunc("GET /server/ports", server.handlePorts)
 

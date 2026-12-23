@@ -83,6 +83,41 @@ func TestGPUStat(t *testing.T) {
 	}
 }
 
+func TestTempStats(t *testing.T) {
+	dir := t.TempDir()
+	write := func(path, content string) {
+		t.Helper()
+		path = filepath.Join(dir, "class/hwmon", path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("hwmon0/name", "nvme\n")
+	write("hwmon0/temp1_label", "Package id 0\n")
+	write("hwmon0/temp1_input", "99000\n")
+	write("hwmon3/name", "macsmc_hwmon\n")
+	write("hwmon3/temp11_label", "CPU Gfx Core Absolute Cooked Temperature PECI (TCGC)\n")
+	write("hwmon3/temp11_input", "51000\n")
+	write("hwmon3/temp23_label", "Memory Proximity Temperature (TM0P)\n")
+	write("hwmon4/name", "coretemp\n")
+	write("hwmon4/temp1_label", "Package id 0\n")
+	write("hwmon4/temp1_input", "54000\n")
+
+	got := (&serverStatus{sysDir: dir}).tempStats()
+	if got[0].Value != "54 °C" {
+		t.Errorf("CPU: got %+v", got[0])
+	}
+	if got[1].Value != "51 °C" {
+		t.Errorf("GPU: got %+v", got[1])
+	}
+	if got[2].Unavailable == "" {
+		t.Errorf("RAM without input: got %+v", got[2])
+	}
+}
+
 func TestSamplerBusy(t *testing.T) {
 	readings := [][2]uint64{{100, 1000}, {130, 1100}, {200, 1300}}
 	i := 0
@@ -292,6 +327,7 @@ func TestServerHandlersUnavailable(t *testing.T) {
 	for path, handler := range map[string]http.HandlerFunc{
 		"/server/usage":   s.handleUsage,
 		"/server/disk":    s.handleDisk,
+		"/server/temps":   s.handleTemps,
 		"/server/network": s.handleNetwork,
 	} {
 		rec := httptest.NewRecorder()
@@ -300,7 +336,7 @@ func TestServerHandlersUnavailable(t *testing.T) {
 		if rec.Code != 200 {
 			t.Errorf("%s: status %d", path, rec.Code)
 		}
-		wantUnavailable := map[string]int{"/server/usage": 3, "/server/disk": 1, "/server/network": 1}[path]
+		wantUnavailable := map[string]int{"/server/usage": 3, "/server/temps": 3, "/server/disk": 1, "/server/network": 1}[path]
 		if n := strings.Count(body, ">unavailable<"); n != wantUnavailable {
 			t.Errorf("%s: %d unavailable rows, want %d\n%s", path, n, wantUnavailable, body)
 		}
