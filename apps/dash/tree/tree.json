@@ -112,16 +112,34 @@
       "name": "interviewing",
       "topics": [
         {
-          "name": "50 leetcode mediums",
-          "done": true
+          "name": "finish neetcode 150",
+          "done": false,
+          "link": "https://neetcode.io/practice"
         },
         {
-          "name": "system design primer",
-          "done": false
+          "name": "system design in a hurry (hello interview)",
+          "done": false,
+          "link": "https://www.hellointerview.com/learn/system-design/in-a-hurry/introduction"
         },
         {
-          "name": "mock interview",
-          "done": false
+          "name": "system design interview vol. 1 (bytebytego)",
+          "done": false,
+          "link": "https://bytebytego.com/courses/system-design-interview"
+        },
+        {
+          "name": "ai-enabled coding round",
+          "done": false,
+          "link": "https://interviewing.io/blog/how-to-use-ai-in-meta-s-ai-assisted-coding-interview-with-real-prompts-and-examples"
+        },
+        {
+          "name": "behavioral: STAR story bank",
+          "done": false,
+          "link": "https://www.techinterviewhandbook.org/behavioral-interview/"
+        },
+        {
+          "name": "salary negotiation",
+          "done": false,
+          "link": "https://haseebq.com/my-ten-rules-for-negotiating-a-job-offer/"
         }
       ]
     },
@@ -129,20 +147,31 @@
       "name": "workout",
       "topics": [
         {
-          "name": "3 sessions a week for a month",
-          "done": true
+          "name": "month 1 of opengym plan",
+          "done": false,
+          "link": "https://tekindar.tail14cac9.ts.net:8443"
         },
         {
-          "name": "learn the big lifts",
-          "done": true
+          "name": "80 kg",
+          "done": false
         },
         {
-          "name": "run 5k",
-          "done": true
+          "name": "month 2 of opengym plan",
+          "done": false,
+          "link": "https://tekindar.tail14cac9.ts.net:8443"
         },
         {
-          "name": "first pull-up",
-          "done": true
+          "name": "78 kg",
+          "done": false
+        },
+        {
+          "name": "month 3 of opengym plan",
+          "done": false,
+          "link": "https://tekindar.tail14cac9.ts.net:8443"
+        },
+        {
+          "name": "75 kg",
+          "done": false
         }
       ]
     },
@@ -151,23 +180,28 @@
       "topics": [
         {
           "name": "knife skills",
-          "done": true
+          "done": false,
+          "link": "https://www.seriouseats.com/knife-skills-5118025"
         },
         {
-          "name": "five weeknight dinners",
-          "done": false
+          "name": "meal prep: cook ahead so weeknights aren't a rush",
+          "done": false,
+          "link": "https://www.budgetbytes.com/meal-prep-101-a-beginners-guide/"
         },
         {
-          "name": "bake bread",
-          "done": false
+          "name": "organize recipes in meju",
+          "done": false,
+          "link": "https://www.meju.app"
         },
         {
-          "name": "make stock",
-          "done": false
+          "name": "how to season food: salt fat acid heat",
+          "done": false,
+          "link": "https://www.saltfatacidheat.com/"
         },
         {
-          "name": "cook for friends",
-          "done": false
+          "name": "estimate calories and protein for my recipes",
+          "done": false,
+          "link": "https://fdc.nal.usda.gov/"
         }
       ]
     }
