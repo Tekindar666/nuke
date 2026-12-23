@@ -22,9 +22,10 @@ type Goal struct {
 type Topic struct {
 	Name string `json:"name"`
 	Done bool   `json:"done"`
+	Link string `json:"link,omitempty"`
 }
 
-func (g Goal) Done() int {
+func (g Goal) NumDone() int {
 	n := 0
 	for _, t := range g.Topics {
 		if t.Done {

@@ -36,7 +36,7 @@ type plotView struct {
 }
 
 func newPlot(i int, g Goal) plotView {
-	done := g.Done()
+	done := g.NumDone()
 	return plotView{Index: i, Goal: g, Done: done, Total: len(g.Topics), Plant: Plant(done, len(g.Topics))}
 }
 

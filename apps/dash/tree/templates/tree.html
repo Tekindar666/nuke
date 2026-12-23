@@ -24,7 +24,7 @@
       <li>
         <form hx-post="/tree/{{$.Index}}/{{$t}}" hx-trigger="change" hx-target="closest .plot" hx-swap="outerHTML">
           <input type="hidden" name="name" value="{{.Name}}">
-          <label><input type="checkbox" id="topic-{{$.Index}}-{{$t}}" {{if .Done}}checked{{end}}> <span>{{.Name}}</span></label>
+          <label><input type="checkbox" id="topic-{{$.Index}}-{{$t}}" {{if .Done}}checked{{end}}> <span>{{.Name}}</span></label>{{if .Link}} <a href="{{.Link}}" target="_blank" rel="noopener" aria-label="open {{.Name}}">↗</a>{{end}}
         </form>
       </li>
       {{- end}}

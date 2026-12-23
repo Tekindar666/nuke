@@ -710,6 +710,9 @@ textarea {
 
 .topics form {
   margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .topics label {

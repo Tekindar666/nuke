@@ -15,7 +15,8 @@ const sample = `{
       "topics": [
         {
           "name": "tour of go",
-          "done": true
+          "done": true,
+          "link": "https://go.dev/tour/"
         },
         {
           "name": "concurrency",
@@ -106,7 +107,7 @@ func TestLoadErrors(t *testing.T) {
 func TestToggle(t *testing.T) {
 	st := newTestStore(t, sample)
 	g, err := st.Toggle(0, 1, "concurrency")
-	if err != nil || !g.Topics[1].Done || g.Done() != 2 {
+	if err != nil || !g.Topics[1].Done || g.NumDone() != 2 {
 		t.Fatalf("toggle on: %+v, %v", g, err)
 	}
 	p, _ := st.Load()

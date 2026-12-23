@@ -70,6 +70,9 @@ func TestPage(t *testing.T) {
 	if strings.Contains(body, "go & <html>") {
 		t.Error("goal name not escaped")
 	}
+	if n := strings.Count(body, "<a "); n != 1 || !strings.Contains(body, `<a href="https://go.dev/tour/"`) {
+		t.Errorf("want one link, on the topic that has one; got %d:\n%s", n, body)
+	}
 }
 
 func TestPageErrors(t *testing.T) {
