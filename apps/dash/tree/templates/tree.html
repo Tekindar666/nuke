@@ -17,18 +17,20 @@
   <pre class="plant" aria-hidden="true">{{range $i, $line := .Plant}}{{if $i}}
 {{end}}{{range runs $line}}{{if .Class}}<span class="{{.Class}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{end}}</pre>
   <div class="goal">
-    <h2 id="goal-{{.Index}}">{{.Goal.Name}}</h2>
+    <details name="goals">
+      <summary><h2 id="goal-{{.Index}}">{{.Goal.Name}}</h2></summary>
+      <ul class="topics">
+        {{- range $t, $topic := .Goal.Topics}}
+        <li>
+          <form hx-post="/tree/{{$.Index}}/{{$t}}" hx-trigger="change" hx-target="closest .plot" hx-swap="outerHTML">
+            <input type="hidden" name="name" value="{{.Name}}">
+            <label><input type="checkbox" id="topic-{{$.Index}}-{{$t}}" {{if .Done}}checked{{end}}> <span>{{.Name}}</span></label>{{if .Link}} <a href="{{.Link}}" target="_blank" rel="noopener" aria-label="open {{.Name}}">↗</a>{{end}}
+          </form>
+        </li>
+        {{- end}}
+      </ul>
+    </details>
     <p class="muted">{{.Done}}/{{.Total}}</p>
-    <ul class="topics">
-      {{- range $t, $topic := .Goal.Topics}}
-      <li>
-        <form hx-post="/tree/{{$.Index}}/{{$t}}" hx-trigger="change" hx-target="closest .plot" hx-swap="outerHTML">
-          <input type="hidden" name="name" value="{{.Name}}">
-          <label><input type="checkbox" id="topic-{{$.Index}}-{{$t}}" {{if .Done}}checked{{end}}> <span>{{.Name}}</span></label>{{if .Link}} <a href="{{.Link}}" target="_blank" rel="noopener" aria-label="open {{.Name}}">↗</a>{{end}}
-        </form>
-      </li>
-      {{- end}}
-    </ul>
   </div>
 </section>
 {{end}}

@@ -672,9 +672,19 @@ textarea {
 .plant .seed { color: var(--wood); }
 
 .goal {
-  padding: 12px 2ch 0;
+  position: relative;
+  padding: 12px 2ch;
   font-family: system-ui, sans-serif;
   font-size: 1rem;
+}
+
+.goal summary {
+  display: block;
+  cursor: pointer;
+}
+
+.goal summary::-webkit-details-marker {
+  display: none;
 }
 
 .goal h2 {
@@ -684,8 +694,19 @@ textarea {
   text-align: center;
 }
 
+.goal h2::after {
+  content: " ▸";
+  content: " ▸" / "";
+  color: var(--text-secondary);
+}
+
+.goal details[open] h2::after {
+  content: " ▾";
+  content: " ▾" / "";
+}
+
 .goal > p {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -700,12 +721,23 @@ textarea {
 }
 
 .topics {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1;
   display: grid;
   gap: 6px;
   margin: 0;
-  padding: 0;
+  padding: 12px 2ch;
+  border: 1px solid var(--line);
+  background-color: #111;
   list-style: none;
   font-size: 0.875rem;
+}
+
+.topics:not(:has(li)) {
+  display: none;
 }
 
 .topics form {

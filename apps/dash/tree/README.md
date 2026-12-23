@@ -1,6 +1,6 @@
 # tree
 
-Ed's learning roadmap, served by dash at `/tree`: a garden of colored ASCII trees, one per goal, standing side by side on a shared ground line. Each tree has its goal's name, `done/total` and a checklist of its topics. Ticking a topic saves it and regrows that tree.
+Ed's learning roadmap, served by dash at `/tree`: a garden of colored ASCII trees, one per goal, standing side by side on a shared ground line. Each tree has its goal's name, `done/total` and a checklist of its topics, which opens as a floating panel when you click the name. Ticking a topic saves it and regrows that tree.
 
 ## Design
 
@@ -11,7 +11,8 @@ Ed's learning roadmap, served by dash at `/tree`: a garden of colored ASCII tree
 - Save: pretty-printed JSON (2-space indent, `&` and `<` kept as is, trailing newline), written to a temp file in the same folder and renamed over, keeping the file's mode. The repo copy is already in this format (a test checks it), so a toggle's `git diff` shows only the flipped `done`. Hand edits in another format get normalized on the next toggle. A mutex orders this process's writes; nothing else: last write wins.
 - Renderer: `Plant(done, total)` returns the tree as lines of text, 32 columns wide, deterministic. 0 done is a seed (`o`). Otherwise `total` sets the size of the finished tree (grows up to 8 topics, then stays the same), and `done/total` sets how far it has grown: its size, the leaf (`&`) density and the number of branch pairs (`\ /`). Leaves come from a fixed per-cell hash, so trees look organic but never change for the same input. Big trees get a double trunk and roots.
 - Colors: `Runs` splits a line into runs of leaf, wood and seed characters; the template wraps each in a `<span>`. Topic and goal names only ever go through `html/template`.
-- Layout: a CSS grid of 36ch columns, each plot spanning two rows with `subgrid`, so trees bottom-align on one ground line (each plant's bottom border) while checklists start level below. The page uses the full width.
+- Layout: a CSS grid of 36ch columns, each plot spanning two rows with `subgrid`, so trees bottom-align on one ground line (each plant's bottom border) while names and counts start level below. The page uses the full width.
+- Panels: each checklist is hidden in a `<details name="goals">` whose `<summary>` is the goal's heading, so clicking a name opens it and closes any other (no JS). `done/total` sits after the `<details>`, always visible. The open checklist is `position: absolute` under the count, as wide as the column, over the trees below, so opening it moves nothing. A tick swaps the whole plot, so the panel closes after each tick.
 
 ## Files
 

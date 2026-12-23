@@ -67,6 +67,21 @@ func TestPage(t *testing.T) {
 			t.Errorf("page missing %q:\n%s", want, body)
 		}
 	}
+	if n := strings.Count(body, `<details name="goals">`); n != 2 {
+		t.Errorf("want a panel per goal, all named goals; got %d:\n%s", n, body)
+	}
+	if !strings.Contains(body, `<summary><h2 id="goal-0">go &amp; &lt;html&gt;</h2></summary>`) {
+		t.Errorf("goal heading should be the panel's summary:\n%s", body)
+	}
+	for _, plot := range strings.Split(body, `<section class="plot"`)[1:] {
+		panel, rest, ok := strings.Cut(plot, "</details>")
+		if !ok || !strings.Contains(panel, `<ul class="topics">`) {
+			t.Errorf("checklist should be inside the panel:\n%s", plot)
+		}
+		if !strings.Contains(rest, `<p class="muted">`) || strings.Contains(panel, `<p class="muted">`) {
+			t.Errorf("count should be outside the panel:\n%s", plot)
+		}
+	}
 	if strings.Contains(body, "go & <html>") {
 		t.Error("goal name not escaped")
 	}
