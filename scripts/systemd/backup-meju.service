@@ -1,0 +1,14 @@
+[Unit]
+Description=Back up meju's production Convex data
+StartLimitIntervalSec=2h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+# Arch's nodejs and pnpm packages, not the mise ones from an interactive shell.
+Environment=PATH=/usr/local/bin:/usr/bin
+ExecStart=%h/projects/nuke/scripts/backup-meju.sh %h/backups/meju
+TimeoutStartSec=15min
+# User units can't wait for the network, so a catch-up run at boot may need a retry.
+Restart=on-failure
+RestartSec=5min

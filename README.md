@@ -55,6 +55,42 @@ Each service is stopped for a few seconds while its volumes are archived.
 Volumes labelled `nuke.backup: "false"` are skipped (caches, re-downloadable data).
 Archives contain secrets (vault keys, openGym session secret). Keep the drive safe.
 
+### meju
+
+meju's data is in Convex cloud, not in a volume. `scripts/backup-meju.sh` exports the production data,
+checks the ZIP, saves it as `meju-<date>.zip`, then deletes all but the newest 30 in that folder.
+It needs `node`, `pnpm` and `unzip` from pacman, a Convex login, and the meju-backend checkout in
+`~/projects/tekindar/packages/meju-backend` (set `MEJU_BACKEND` if it is somewhere else).
+
+To a USB drive:
+
+```bash
+scripts/backup-meju.sh /run/media/$USER/<drive>/meju
+```
+
+Every night at 04:00 to `~/backups/meju`, or after boot if the machine was off. Install the timer once:
+
+```bash
+systemctl --user link ~/projects/nuke/scripts/systemd/backup-meju.service
+systemctl --user enable --now ~/projects/nuke/scripts/systemd/backup-meju.timer
+```
+
+Check the last run:
+
+```bash
+systemctl --user list-timers backup-meju.timer
+systemctl --user status backup-meju.service
+journalctl --user -u backup-meju.service -n 30
+```
+
+Restore. **`--replace-all` overwrites all data in the target deployment**, and deletes tables that aren't in the backup:
+
+```bash
+cd ~/projects/tekindar/packages/meju-backend
+pnpm exec convex import --replace-all <path-to>/meju-<date>.zip          # dev, try this first
+pnpm exec convex import --prod --replace-all <path-to>/meju-<date>.zip   # production
+```
+
 ## New machine
 
 1. Install Arch, then `docker`, `docker-compose`, `tailscale`, `jq`, `git`.
