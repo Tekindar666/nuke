@@ -35,6 +35,7 @@ func (s span) length() time.Duration { return max(s.end.Sub(s.start), 0) }
 type event struct {
 	span
 	app     string
+	program string // what runs in Rex's focused pane, "" if unknown or another app
 	active  bool
 	domain  string
 	audible bool
@@ -78,6 +79,25 @@ func appName(s string) string {
 		return "unknown"
 	}
 	return s
+}
+
+var (
+	// "nvim · folder", set by Ed's zsh config.
+	zshTitle = regexp.MustCompile(`^([A-Za-z0-9._+-]{1,32}) · `)
+	// "π - folder" or "π - session - folder", set by pi. A status or spinner symbol may come first.
+	piTitle = regexp.MustCompile(`^(?:[^\pL\pN\s]\pM*\s*)?π - `)
+)
+
+// rexProgram returns the program named in a Rex window title, or "" if the title has another form.
+// Nothing else from the title may leave this function: it can hold folders, arguments and URLs.
+func rexProgram(title string) string {
+	if m := zshTitle.FindStringSubmatch(title); m != nil {
+		return m[1]
+	}
+	if piTitle.MatchString(title) {
+		return "pi"
+	}
+	return ""
 }
 
 // domain returns the host of an http(s) URL without "www.", or "" for anything else.
@@ -208,7 +228,8 @@ type row struct {
 	Seconds float64 `json:"seconds"`
 }
 
-// rows totals the time in s per app and domain. Time without a known domain gets detail "".
+// rows totals the time in s per app and domain, or program for Rex. Time without a known one gets
+// detail "".
 func (a activity) rows(s span) []row {
 	type key struct{ app, detail string }
 	totals := map[key]time.Duration{}
@@ -225,7 +246,7 @@ func (a activity) rows(s span) []row {
 			}
 			at = t.end
 		}
-		totals[key{w.app, ""}] += a.activeIn(span{at, focus.end})
+		totals[key{w.app, w.program}] += a.activeIn(span{at, focus.end})
 	}
 	var rows []row
 	for k, d := range totals {

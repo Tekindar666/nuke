@@ -2,14 +2,14 @@
 
 Shows where Ed's time goes across his Mac and Windows PC, at `/screentime` in dash: total, apps and websites, for today or the last 7 days, for all devices or one.
 
-[ActivityWatch](https://activitywatch.net) records activity on each machine. A small Go program, the collector (`collector/`), runs next to it, reads its local API and sends per-day totals to dash. Only app names, domains and seconds leave the machine. Window titles, full URLs and paths are never sent or logged.
+[ActivityWatch](https://activitywatch.net) records activity on each machine. A small Go program, the collector (`collector/`), runs next to it, reads its local API and sends per-day totals to dash. Only app names, domains, names of programs run in Rex, and seconds leave the machine. Window titles, full URLs and paths are never sent or logged. Titles are read for one app only, Rex, on the machine itself, to get the program name.
 
 - [Set up a Mac](#mac)
 - [Set up a Windows PC](#windows)
 
 ## How it works
 
-- Stored data: seconds per device, local day, app and detail. `detail` is a domain for browser time, or empty. An app's total is the sum of its rows, so browser time with no known domain is in the empty one; the page shows it under "other".
+- Stored data: seconds per device, local day, app and detail. `detail` is a domain for browser time, a program for Rex time, or empty. An app's total is the sum of its rows, so time with no known domain or program is in the empty one; the page shows it under "other".
 - API: `PUT /api/screentime/{device}/{day}` with `[{"app": "Google Chrome", "detail": "github.com", "seconds": 300}]` replaces everything for that device and day in one transaction. 204 on success, 400 on bad input: day not `YYYY-MM-DD`, empty device or app, repeated app and detail, seconds outside 0 to 90000 (25 hours), unknown fields, over 1 MB. `[]` clears the day.
 - No login: tailnet only, like the rest of dash.
 - SQLite in its own file at `SCREENTIME_DB_PATH`.
@@ -22,6 +22,9 @@ Shows where Ed's time goes across his Mac and Windows PC, at `/screentime` in da
 - Uses the buckets (ActivityWatch's event lists) whose hostname is this machine's, compared up to the first dot. Browser buckets with the hostname `unknown` also count: the browser extension writes that when it can't look the name up. Buckets synced from other machines are ignored.
 - Time counts for the focused window while you're active (keyboard or mouse used in the last 3 minutes, ActivityWatch's default), or while the focused browser's current tab plays sound.
 - Browser time is split by the current tab's domain. Incognito tabs and non-web pages count without a domain.
+- Rex time (Ed's terminal multiplexer) is split by program. Rex's window title is the focused pane's title, and two forms are known; any other title counts without a program:
+  - `nvim · folder`, set by the zsh config in Ed's dotfiles. The split needs that config on the machine. The part before the ` · ` is the program if it's 1 to 32 letters, digits or `._+-`, so arguments, paths and URLs never match.
+  - `π - folder` or `π - session - folder`, set by the pi coding agent, maybe with a status symbol in front: `pi`.
 - Overlapping events count once: the one that started last wins. Holes of up to 5 seconds between two events count for the first one, because ActivityWatch only checks the window every second.
 - `.exe` is stripped from app names. Nothing else is renamed, so Chrome is "Google Chrome" on the Mac and "chrome" on Windows.
 
@@ -170,6 +173,8 @@ Run the PowerShell steps in one window, opened as administrator from your own ac
 
 - Playing with only a controller counts as away after 3 minutes, since ActivityWatch only sees keyboard and mouse. So does watching video outside a browser (e.g. VLC).
 - Whether a tab plays sound is only noted about once a minute and on tab changes.
+- Rex time only knows the focused pane, and only programs that set a known title. Without the zsh config, everything but pi is "other". A program that sets its own title is "other" too, unless that title looks like `word · text`: then the word is taken as the program and sent.
+- The page names an app's 5 longest details; the rest are part of "other".
 - More than 7 days offline loses the older days. If ActivityWatch's own data for a recent day is deleted or incomplete, the next run replaces dash's copy with what's left.
 - Changing a device's name (`-device`) starts a new device; the old one stays in the list, and the last 7 days are then counted under both.
 - The collector reads the time zone at start, so restart it after moving to another one.
@@ -179,4 +184,4 @@ Run the PowerShell steps in one window, opened as administrator from your own ac
 - `store.go`: schema, validation, queries
 - `api.go`: the `PUT` endpoint
 - `web.go`, `templates/screentime.html`: `Register`, the page and its htmx fragment (styles are in dash's `static/style.css`, screen time section)
-- `collector/main.go`: flags and the loop; `client.go`: ActivityWatch and dash requests, bucket choice; `activity.go`: days, overlaps, active time, domains, browser names
+- `collector/main.go`: flags and the loop; `client.go`: ActivityWatch and dash requests, bucket choice; `activity.go`: days, overlaps, active time, domains, Rex programs, browser names

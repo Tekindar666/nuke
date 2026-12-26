@@ -109,16 +109,17 @@ func (c *collector) events(ctx context.Context, ids []string, s span) ([]event, 
 	q := url.Values{"start": {s.start.UTC().Format(time.RFC3339)}, "end": {s.end.UTC().Format(time.RFC3339)}}
 	var events []event
 	for _, id := range ids {
-		// Only the fields used here are decoded, so window titles are never even read.
+		// Only the fields used here are read. The title stays raw JSON unless the app is Rex.
 		var raw []struct {
 			Timestamp time.Time `json:"timestamp"`
 			Duration  float64   `json:"duration"`
 			Data      struct {
-				App       string `json:"app"`
-				Status    string `json:"status"`
-				URL       string `json:"url"`
-				Audible   bool   `json:"audible"`
-				Incognito bool   `json:"incognito"`
+				App       string          `json:"app"`
+				Title     json.RawMessage `json:"title"`
+				Status    string          `json:"status"`
+				URL       string          `json:"url"`
+				Audible   bool            `json:"audible"`
+				Incognito bool            `json:"incognito"`
 			} `json:"data"`
 		}
 		if err := c.get(ctx, "/api/0/buckets/"+url.PathEscape(id)+"/events?"+q.Encode(), &raw); err != nil {
@@ -130,6 +131,12 @@ func (c *collector) events(ctx context.Context, ids []string, s span) ([]event, 
 				app:     appName(r.Data.App),
 				active:  r.Data.Status == "not-afk",
 				audible: r.Data.Audible,
+			}
+			if e.app == "Rex" {
+				var title string
+				// A title that isn't text stays "", which has no program. The error could quote it, so it's dropped.
+				_ = json.Unmarshal(r.Data.Title, &title)
+				e.program = rexProgram(title)
 			}
 			if !r.Data.Incognito {
 				e.domain = domain(r.Data.URL)

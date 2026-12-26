@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -222,6 +223,52 @@ func TestAppName(t *testing.T) {
 	} {
 		if got := appName(in); got != want {
 			t.Errorf("appName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRexProgram(t *testing.T) {
+	long := strings.Repeat("a", 32)
+	for in, want := range map[string]string{
+		"nvim · nuke":             "nvim",
+		"zsh · ~":                 "zsh",
+		"g++-14.2_x · my folder":  "g++-14.2_x",
+		"node · a · b":            "node",
+		long + " · x":             long,
+		"π - nuke":                "pi",
+		"π - fix the bug - nuke":  "pi",
+		"π - rex · split - nuke":  "pi",
+		"⠋ π - nuke":              "pi",
+		"⠋ π - fix - nuke":        "pi",
+		"✔\ufe0f π - nuke":        "pi",
+		"●π - nuke":               "pi",
+		"":                        "",
+		"nvim":                    "",
+		"Rex":                     "",
+		"nvim - nuke":             "",
+		"nvim·nuke":               "",
+		"nvim • nuke":             "",
+		" · nuke":                 "",
+		" nvim · nuke":            "",
+		long + "a · x":            "",
+		"nvim secret.txt · nuke":  "",
+		"TOKEN=abc curl · nuke":   "",
+		"/usr/bin/nvim · nuke":    "",
+		"~/bin/run · nuke":        "",
+		"https://a.com/x · nuke":  "",
+		"ed@host:~/nuke · nuke":   "",
+		"café · nuke":             "",
+		"nvim\nsecret · nuke":     "",
+		"secret\nnvim · nuke":     "",
+		"nuke π - nuke":           "",
+		"x π - nuke":              "",
+		"⠋⠋ π - nuke":             "",
+		"π":                       "",
+		"pi - nuke":               "",
+		"about π - and more math": "",
+	} {
+		if got := rexProgram(in); got != want {
+			t.Errorf("rexProgram(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
