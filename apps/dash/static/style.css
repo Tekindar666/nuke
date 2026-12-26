@@ -520,7 +520,8 @@ textarea {
   font-style: italic;
 }
 
-.stats .bar {
+.stats .bar,
+.usage .bar {
   display: block;
   grid-column: 1 / -1;
   block-size: 4px;
@@ -529,7 +530,8 @@ textarea {
   overflow: clip;
 }
 
-.stats .bar span {
+.stats .bar span,
+.usage .bar span {
   display: block;
   block-size: 100%;
   inline-size: var(--usage);
@@ -538,7 +540,8 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stats .bar span {
+  .stats .bar span,
+  .usage .bar span {
     transition: none;
   }
 }
@@ -615,12 +618,14 @@ textarea {
 }
 
 @media (forced-colors: active) {
-  .stats .bar {
+  .stats .bar,
+  .usage .bar {
     forced-color-adjust: none;
     background: Canvas;
     outline: 1px solid CanvasText;
   }
-  .stats .bar span {
+  .stats .bar span,
+  .usage .bar span {
     background: CanvasText;
   }
 }
@@ -758,4 +763,88 @@ textarea {
   color: var(--text-secondary);
   text-decoration: line-through;
   text-decoration-color: #555;
+}
+
+/* screen time */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 32px;
+}
+
+.total {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.total strong {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.senders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.senders li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.screentime section {
+  margin-top: 40px;
+}
+
+.screentime h2 {
+  margin: 0 0 16px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.usage {
+  display: grid;
+  gap: 16px;
+}
+
+.usage,
+.usage ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage > li > div:first-child,
+.usage ul li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.usage span:last-child {
+  flex-shrink: 0;
+}
+
+.usage .bar {
+  margin-top: 4px;
+}
+
+.usage ul {
+  margin-top: 6px;
+  padding-inline-start: 16px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
 }

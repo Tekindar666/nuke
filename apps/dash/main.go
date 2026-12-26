@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tekindar666/nuke/projects"
+	"github.com/Tekindar666/nuke/screentime"
 	"github.com/Tekindar666/nuke/tree"
 	"github.com/joho/godotenv"
 )
@@ -68,12 +69,22 @@ func main() {
 	}
 	tree.Register(http.DefaultServeMux, tree.NewStore(treePath), newLayout("tree"))
 
+	screentimePath := os.Getenv("SCREENTIME_DB_PATH")
+	if screentimePath == "" {
+		screentimePath = "screentime.db"
+	}
+	screentimeStore, err := screentime.Open(screentimePath)
+	if err != nil {
+		log.Fatalf("open %s: %v", screentimePath, err)
+	}
+	screentime.Register(http.DefaultServeMux, screentimeStore, newLayout("screentime"))
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	log.Printf("listening on :%s, db %s, tree %s", port, dbPath, treePath)
+	log.Printf("listening on :%s, db %s, tree %s, screen time %s", port, dbPath, treePath, screentimePath)
 	// No login, so reject cross-site browser writes (a page Ed visits POSTing to the tailnet URL).
 	// curl and other non-browser clients send no Origin/Sec-Fetch-Site headers and pass.
 	log.Fatal(http.ListenAndServe(":"+port, http.NewCrossOriginProtection().Handler(http.DefaultServeMux)))

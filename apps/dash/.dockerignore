@@ -2,6 +2,7 @@
 .env.*
 cache.json
 backlogger.db*
+screentime.db*
 *.md
 compose.yaml
 Dockerfile

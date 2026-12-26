@@ -6,7 +6,7 @@ Read `README.md` for what this is and how it's designed, and `roadmap.md` for pr
 
 - Ed is learning Go. Default: Ed writes the code; explain, hint, and review.
 - Only implement when asked. The LeetCode fetcher is delegated to the agent.
-- Exception: `projects/` and `tree/` are agent-built. Agents may implement there directly when asked. Read `projects/README.md` or `tree/README.md` first. Changes outside them (wiring in `main.go`, `templates/layout.html`, `static/style.css`) follow the rule above.
+- Exception: `projects/`, `tree/` and `screentime/` are agent-built. Agents may implement there directly when asked. Read that folder's `README.md` first. Changes outside them (wiring in `main.go`, `templates/layout.html`, `static/style.css`) follow the rule above.
 - Follow the principles and design in `README.md`. Ask before adding dependencies or new packages/folders.
 - No `types/`, `utils/`, `models/` folders. Group by feature.
 - Update `README.md` when a design decision changes.
@@ -24,6 +24,11 @@ Read `README.md` for what this is and how it's designed, and `roadmap.md` for pr
 - `package tree`, same rules as `projects/`: no import of dash's `main`, no static files, no JS besides htmx, styles in dash's `static/style.css` (tree section). Standard library only.
 - `tree.json` is Ed's real plan, tracked in git. Don't toggle it for testing; copy it to a temp dir and point `TREE_PATH` there.
 
+## screentime/
+
+- `package screentime`, same rules as `projects/`: no import of dash's `main`, no static files, no JS besides htmx, styles in dash's `static/style.css` (screen time section). Dependencies: standard library, `modernc.org/sqlite`.
+- `collector/` is a separate program for the Mac and PC: standard library only, must build with CGO off for darwin and windows. Window titles, full URLs and paths must never be sent or logged.
+
 ## Checks
 
 ```bash
@@ -31,4 +36,4 @@ gofmt -l . && go vet ./... && go test ./...
 docker build -t dash:test .   # remove the image afterwards
 ```
 
-Run the server from `apps/dash` so `.env` is found. Fetching from GitHub can take ~25s. Use a throwaway DB and tree for manual runs: `T=$(mktemp -d); cp tree/tree.json $T/; PORT=18100 DB_PATH=$T/t.db TREE_PATH=$T/tree.json go run .`
+Run the server from `apps/dash` so `.env` is found. Fetching from GitHub can take ~25s. Use throwaway DBs and a throwaway tree for manual runs: `T=$(mktemp -d); cp tree/tree.json $T/; PORT=18100 DB_PATH=$T/t.db SCREENTIME_DB_PATH=$T/s.db TREE_PATH=$T/tree.json go run .`

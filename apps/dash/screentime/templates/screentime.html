@@ -1,0 +1,67 @@
+{{define "page"}}{{template "top" "screen time"}}
+  <main>
+    <h1 class="visually-hidden">Screen time</h1>
+{{template "screentime" .}}
+  </main>
+{{template "bottom"}}{{end}}
+
+{{define "screentime"}}
+<div id="screentime" class="screentime">
+  {{- if not .Devices}}
+  <p>No data has arrived yet.</p>
+  <p class="muted">Set up the collector on each machine: <a class="link" href="https://github.com/Tekindar666/nuke/blob/main/apps/dash/screentime/README.md"><code>apps/dash/screentime/README.md</code></a></p>
+  {{- else}}
+  <div class="filters" hx-target="#screentime" hx-swap="outerHTML" hx-push-url="true">
+    <nav class="pills" aria-label="Time range">{{range .Ranges}}{{template "pill" .}}{{end}}</nav>
+    <nav class="pills" aria-label="Device">{{range .Filters}}{{template "pill" .}}{{end}}</nav>
+  </div>
+  <p class="total"><strong>{{.Total}}</strong> <span class="muted">{{.Period}}</span></p>
+  <ul class="senders" aria-label="Last data from each device">
+    {{- range .Devices}}
+    <li>
+      <span class="dot" data-color="{{if .Stale}}yellow{{else}}green{{end}}" aria-hidden="true"></span>
+      <span title="{{.Time}}">{{.Name}} last sent {{.Ago}}</span>
+    </li>
+    {{- end}}
+  </ul>
+  {{- with .Days}}
+  <section aria-labelledby="title-days">
+    <h2 id="title-days">Per day</h2>
+    <ul class="usage">
+      {{- range .}}
+      <li>{{template "usage-bar" .}}</li>
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+  <section aria-labelledby="title-apps">
+    <h2 id="title-apps">Apps</h2>
+    {{- if .Apps}}
+    <ul class="usage">
+      {{- range .Apps}}
+      <li>
+        {{template "usage-bar" .}}
+        {{- with .Details}}
+        <ul>
+          {{- range .}}
+          <li><span>{{.Label}}</span> <span>{{.Duration}}</span></li>
+          {{- end}}
+        </ul>
+        {{- end}}
+      </li>
+      {{- end}}
+    </ul>
+    {{- else}}
+    <p class="muted">Nothing recorded {{.Period}}.</p>
+    {{- end}}
+  </section>
+  {{- end}}
+</div>
+{{end}}
+
+{{define "pill"}}
+      <a href="{{.URL}}" hx-get="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}</a>
+{{- end}}
+
+{{define "usage-bar"}}<div><span>{{.Label}}</span> <span>{{.Duration}}</span></div>
+      <div class="bar" aria-hidden="true"><span style="--usage: {{printf "%.1f" .Percent}}%"></span></div>{{end}}

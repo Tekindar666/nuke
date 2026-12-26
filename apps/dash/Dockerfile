@@ -25,6 +25,7 @@ COPY --from=build --chown=${UID}:${GID} /db /db
 ENV PORT=8080 \
     CACHE_PATH=/data/cache.json \
     DB_PATH=/db/backlogger.db \
+    SCREENTIME_DB_PATH=/db/screentime.db \
     HOST_NET=/host/net
 EXPOSE 8080
 ENTRYPOINT ["/dash"]

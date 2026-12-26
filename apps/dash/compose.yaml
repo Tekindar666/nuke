@@ -17,7 +17,7 @@ services:
     environment:
       # openGym's nginx service on the shared network; it proxies /api to its API.
       OPENGYM_URL: http://web
-      # Also the timezone of projects progress entry headings.
+      # Also the timezone of projects progress entry headings and the screen time page.
       TZ: America/Los_Angeles
       TREE_PATH: /tree/tree.json
     ports:
@@ -49,5 +49,5 @@ volumes:
   cache:
     labels:
       nuke.backup: "false"
-  # Projects SQLite database. Backed up.
+  # Projects and screen time SQLite databases. Backed up.
   db:
