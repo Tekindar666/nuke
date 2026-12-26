@@ -5,7 +5,7 @@
       "topics": [
         {
           "name": "learning typescript part I",
-          "done": true,
+          "done": false,
           "link": "https://www.oreilly.com/library/view/learning-typescript/9781098110321/part01.html"
         },
         {
