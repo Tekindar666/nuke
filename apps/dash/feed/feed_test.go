@@ -348,6 +348,28 @@ Second line</media:description></media:group>
 	contains(t, text(w.request("GET", "/feed", http.StatusOK)), "more 频道 · 3h ago First line")
 }
 
+func TestYouTubeShorts(t *testing.T) {
+	const url = youtubeFeed + "UCaaaaaaaaaaaaaaaaaaaaaa"
+	w := newWorld(t, `[{"kind": "youtube", "name": "Channel", "url": "`+url+`"}, {"kind": "blog", "name": "My Blog", "url": "`+blogURL+`"},
+		{"kind": "hackernews", "name": "Hacker News", "url": "https://hnrss.org/frontpage"}]`)
+	ytEntry := func(id, title, link, published string) string {
+		return `<entry><id>yt:video:` + id + `</id><title>` + title + `</title><link rel="alternate" href="` + link + `"/><published>` + published + `</published></entry>`
+	}
+	w.pages[url] = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Channel</title>` +
+		ytEntry("a", "a short", "https://www.youtube.com/shorts/a", "2026-06-10T11:00:00+00:00") +
+		ytEntry("b", "short without www", "https://youtube.com/shorts/b", "2026-06-10T10:30:00+00:00") +
+		ytEntry("c", "video about /shorts/", "https://www.youtube.com/watch?v=c", "2026-06-10T10:00:00+00:00") +
+		ytEntry("d", "live stream", "https://www.youtube.com/watch?v=d", "2026-06-10T09:00:00+00:00") +
+		`</feed>`
+	const short = `<item><link>https://www.youtube.com/shorts/a</link><title>%s</title><pubDate>Wed, 10 Jun 2026 0%d:00:00 +0000</pubDate></item>`
+	w.pages[blogURL] = rss(fmt.Sprintf(short, "blog short", 8))
+	w.pages["https://hnrss.org/frontpage"] = rss(fmt.Sprintf(short, "HN short", 7))
+	w.refresh()
+	if got, want := w.titles(), "video about /shorts/|live stream|blog short|HN short"; got != want {
+		t.Errorf("items %q, want %q", got, want)
+	}
+}
+
 func TestHackerNewsBoilerplate(t *testing.T) {
 	const url = "https://hnrss.org/frontpage?points=100"
 	w := newWorld(t, `[{"kind": "hackernews", "name": "Hacker News", "url": "`+url+`"}]`)

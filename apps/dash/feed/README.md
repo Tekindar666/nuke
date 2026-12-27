@@ -81,7 +81,8 @@ dash sends it only to `https://api.bilibili.com`, never follows a redirect with 
 
 ## Limitations
 
-- More new bilibili videos than one page holds within 30 minutes, or while dash is off, are missed. The same goes for any feed: YouTube lists a channel's last 15 videos.
+- More new bilibili videos than one page holds within 30 minutes, or while dash is off, are missed. The same goes for any feed.
+- Shorts from `youtube` sources (`youtube.com/shorts/` links) are skipped. A channel's feed lists only its last 15 uploads, Shorts included, so many Shorts can push a video out before dash sees it.
 - "Open in new tab" from the right-click menu doesn't mark an item read: the browser doesn't tell the page.
 - An item published over 30 days ago has no "put back": the unread list doesn't go back that far.
 - After an item vanishes nothing has the keyboard focus, but Tab continues with the next item.

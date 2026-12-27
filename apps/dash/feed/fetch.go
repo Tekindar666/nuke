@@ -73,14 +73,15 @@ func (f *fetcher) feed(ctx context.Context, url string) (*gofeed.Feed, error) {
 	return p.ParseURLWithContext(url, ctx)
 }
 
-// newEntry returns false for an item without a usable link: there would be nothing to open.
+// newEntry returns false for an item without a usable link, since there would be nothing to open, and
+// for a YouTube Short.
 func newEntry(kind, base string, it *gofeed.Item) (entry, bool) {
 	// An RSS item may have its URL only in the guid.
 	link := safeLink(base, it.Link)
 	if link == "" && strings.HasPrefix(it.GUID, "http") {
 		link = safeLink(base, it.GUID)
 	}
-	if link == "" {
+	if link == "" || kind == kindYouTube && shortsLink.MatchString(link) {
 		return entry{}, false
 	}
 	var names []string
@@ -126,6 +127,9 @@ func (e entry) withTitle() entry {
 // hnBoilerplate is what hnrss puts at the end of every description. What's before it is the text of
 // an Ask HN or Tell HN post.
 var hnBoilerplate = regexp.MustCompile(`(?s)<p>(Article|Comments) URL:.*$`)
+
+// shortsLink matches Shorts in a channel's feed. Everything else there, live streams too, is /watch?v=.
+var shortsLink = regexp.MustCompile(`^https?://(?i:([\w-]+\.)*youtube\.com)/shorts/`)
 
 // mediaDescription is the video description in a YouTube feed (media:group/media:description).
 func mediaDescription(it *gofeed.Item) string {
