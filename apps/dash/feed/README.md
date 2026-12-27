@@ -1,6 +1,8 @@
 # feed
 
-New items from YouTube channels, bilibili, Hacker News and blogs in one list, at `/feed` in dash: title, author, source, age and a short summary. Clicking an item opens the original site in a new tab and marks it read, on every device.
+New items from YouTube channels, bilibili, Hacker News and blogs in one list, at `/feed` in dash: title, author, source, age and a short summary. The list only has what's left to look at: clicking an item opens the original site in a new tab and takes it off the list, and ✕ takes it off without opening it, on every device.
+
+The "read" view has the items opened or removed in the last 30 days, most recent first. "put back" makes one unread again.
 
 - [Add a source](#add-a-source)
 - [Import YouTube subscriptions](#import-youtube-subscriptions)
@@ -67,16 +69,22 @@ dash sends it only to `https://api.bilibili.com`, never follows a redirect with 
 - `Refresh` fetches every source at start and every 30 minutes, 4 at a time, each with a 20 second timeout and a 5 MB limit. A 5xx is tried once more, since YouTube often sends one for a feed that works a moment later. A failing source keeps its items; the page shows the reason and when it last worked.
 - SQLite in its own file at `FEED_DB_PATH`. `sources` is the last good list and each source's status, `items` the items, `seen` the IDs each feed has listed.
 - An item is unique per source and feed ID (or link, without an ID). Seeing it again updates its text, but keeps its date and read state.
-- Items are kept 30 days by date. Without a date, or with one in the future, the time it was first seen counts. `seen` remembers IDs for a year after the feed stops listing them, so a deleted item doesn't come back as new.
+- Items are kept 30 days by date, and read ones also until 30 days after they were read. Without a date, or with one in the future, the time it was first seen counts. `seen` remembers IDs for a year after the feed stops listing them, so a deleted item doesn't come back as new.
 - Feed content is untrusted: tags are stripped, entities decoded, lengths limited, and only http(s) links kept. An item without such a link is dropped.
 - hnrss's "Article URL, Comments URL, Points" block is removed, so only text posts (Ask HN, Tell HN) have a summary.
 - bilibili: one page of `x/polymer/web-dynamic/v1/feed/all?type=video` per refresh, an [unofficial API](https://github.com/pskdje/bilibili-API-collect/blob/main/docs/dynamic/all.md).
-- Page: `GET /feed`, with `?kind=` for the filter and `?after=` for "show more" (50 at a time). `POST /feed/{id}/read` marks an item read. That request sits on a wrapper around the link and only a successful answer changes the item, so the link opens even when marking fails.
+- Page: `GET /feed`, with `?kind=` for the source filter, `?view=read` for the read view and `?after=` for "show more" (50 at a time). `after` is the last item's date (or when it was read) and ID, so items that vanish in between don't shift the next page.
+- `POST /feed/{id}/read` and `POST /feed/{id}/unread` answer with an out of band swap that deletes the item from the page. On a failure nothing is swapped and the item stays. For opening, the request sits on a wrapper around the link, so the link opens even when marking fails.
+- Opened and removed are the same: `read_at` is set.
+- When the last item on the page vanishes, CSS (`:only-child`) shows the empty text, or if there's more, an element that loads the next items.
+- The page isn't kept in the browser's or htmx's history cache, so going back doesn't show items read since.
 
 ## Limitations
 
 - More new bilibili videos than one page holds within 30 minutes, or while dash is off, are missed. The same goes for any feed: YouTube lists a channel's last 15 videos.
 - "Open in new tab" from the right-click menu doesn't mark an item read: the browser doesn't tell the page.
+- An item published over 30 days ago has no "put back": the unread list doesn't go back that far.
+- After an item vanishes nothing has the keyboard focus, but Tab continues with the next item.
 - Text that looks like a tag is stripped from titles, e.g. `<int>` in "vector<int>", unless the feed encodes it as HTML text.
 - The page doesn't update by itself; reload it.
 - The bilibili API can change or block dash at any time.

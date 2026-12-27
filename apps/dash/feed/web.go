@@ -30,14 +30,15 @@ var filters = []struct{ kind, label string }{
 	{kindBlog, "blogs"},
 }
 
-// Register adds the page (GET /feed) and marking an item read (POST /feed/{id}/read) to mux.
+// Register adds the page (GET /feed) and marking an item read or unread (POST /feed/{id}/read, /unread) to mux.
 // layout must define "top" (called with the page title) and "bottom"; it is cloned, not changed.
 func Register(mux *http.ServeMux, st *Store, layout *template.Template) {
 	t := template.Must(layout.Clone())
 	t = template.Must(t.ParseFS(templateFS, "templates/*.html"))
 	h := &web{st: st, tmpl: t}
 	mux.HandleFunc("GET /feed", h.page)
-	mux.HandleFunc("POST /feed/{id}/read", h.read)
+	mux.HandleFunc("POST /feed/{id}/read", h.mark(st.markRead))
+	mux.HandleFunc("POST /feed/{id}/unread", h.mark(st.markUnread))
 }
 
 type web struct {
@@ -47,6 +48,7 @@ type web struct {
 
 type pageView struct {
 	Filters   []pill
+	Views     []pill
 	URL       string
 	Refreshed *timeView
 	FileError string
@@ -74,6 +76,7 @@ type failureView struct {
 }
 
 type listView struct {
+	Read  bool
 	Items []itemView
 	// More is the URL of the next items, "" at the end.
 	More string
@@ -82,18 +85,30 @@ type listView struct {
 type itemView struct {
 	item
 	Time timeView
-	// Swap marks a response that replaces the item already on the page.
-	Swap bool
+	// CanPutBack is false once the item is too old for the unread view.
+	CanPutBack bool
 	// Focus is for the first item that "show more" adds, since the button that had the focus is gone.
 	Focus bool
 }
 
 func (h *web) page(w http.ResponseWriter, r *http.Request) {
-	kind := r.URL.Query().Get("kind")
-	v := pageView{URL: pageURL(kind, cursor{})}
+	kind, view := r.URL.Query().Get("kind"), r.URL.Query().Get("view")
+	if view != "" && view != "read" {
+		http.Error(w, "unknown view", http.StatusBadRequest)
+		return
+	}
+	read := view == "read"
+	v := pageView{
+		URL: pageURL(kind, read, cursor{}),
+		Views: []pill{
+			{"feed-unread", "unread", pageURL(kind, false, cursor{}), !read},
+			{"feed-read", "read", pageURL(kind, true, cursor{}), read},
+		},
+		List: listView{Read: read},
+	}
 	known := false
 	for _, f := range filters {
-		v.Filters = append(v.Filters, pill{"feed-" + f.kind, f.label, pageURL(f.kind, cursor{}), f.kind == kind})
+		v.Filters = append(v.Filters, pill{"feed-" + f.kind, f.label, pageURL(f.kind, read, cursor{}), f.kind == kind})
 		known = known || f.kind == kind
 	}
 	if !known {
@@ -107,7 +122,7 @@ func (h *web) page(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := h.st.now()
-	items, err := h.st.items(kind, after, pageSize+1)
+	items, err := h.st.items(kind, read, after, pageSize+1)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -115,7 +130,11 @@ func (h *web) page(w http.ResponseWriter, r *http.Request) {
 	if len(items) > pageSize {
 		items = items[:pageSize]
 		last := items[pageSize-1]
-		v.List.More = pageURL(kind, cursor{last.Published.Unix(), last.ID})
+		at := last.Published
+		if read {
+			at = last.ReadAt
+		}
+		v.List.More = pageURL(kind, read, cursor{at.Unix(), last.ID})
 	}
 	for _, it := range items {
 		v.List.Items = append(v.List.Items, newItemView(it, now))
@@ -123,7 +142,8 @@ func (h *web) page(w http.ResponseWriter, r *http.Request) {
 
 	// htmx clicks only need a fragment; history restores need the whole page.
 	fragment := r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
-	w.Header().Set("Vary", "HX-Request")
+	// Going back must not show a stored page with items that have been read since.
+	w.Header().Set("Cache-Control", "no-store")
 	if fragment && after != (cursor{}) {
 		if len(v.List.Items) > 0 {
 			v.List.Items[0].Focus = true
@@ -174,33 +194,33 @@ func (v *pageView) addSources(sources []sourceStatus, kind string, now time.Time
 	}
 }
 
-// read answers with the item as read, which replaces the one on the page out of band: a failed
-// request then swaps nothing, and the item stays as it was.
-func (h *web) read(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		http.NotFound(w, r)
-		return
+// mark answers with an out of band swap that takes the item off the page. A failed request swaps
+// nothing, so the item stays.
+func (h *web) mark(set func(id int64) (bool, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		ok, err := set(id)
+		if err != nil {
+			h.fail(w, err)
+			return
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		h.render(w, "feed-gone", id)
 	}
-	it, ok, err := h.st.markRead(id)
-	if err != nil {
-		h.fail(w, err)
-		return
-	}
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	v := newItemView(it, h.st.now())
-	v.Swap = true
-	h.render(w, "feed-item", v)
 }
 
 func newItemView(it item, now time.Time) itemView {
 	if strings.EqualFold(it.Author, it.Source) {
 		it.Author = ""
 	}
-	return itemView{item: it, Time: *newTimeView(it.Published, now)}
+	return itemView{item: it, Time: *newTimeView(it.Published, now), CanPutBack: !it.Published.Before(now.Add(-keepItems))}
 }
 
 // newTimeView returns nil for a zero time.
@@ -224,13 +244,16 @@ func ago(d time.Duration) string {
 	}
 }
 
-func pageURL(kind string, after cursor) string {
+func pageURL(kind string, read bool, after cursor) string {
 	q := url.Values{}
 	if kind != "" {
 		q.Set("kind", kind)
 	}
+	if read {
+		q.Set("view", "read")
+	}
 	if after != (cursor{}) {
-		q.Set("after", fmt.Sprintf("%d-%d", after.published, after.id))
+		q.Set("after", fmt.Sprintf("%d-%d", after.at, after.id))
 	}
 	if len(q) == 0 {
 		return "/feed"
@@ -242,10 +265,10 @@ func parseCursor(s string) (cursor, bool) {
 	if s == "" {
 		return cursor{}, true
 	}
-	published, id, _ := strings.Cut(s, "-")
-	p, errP := strconv.ParseInt(published, 10, 64)
+	at, id, _ := strings.Cut(s, "-")
+	a, errA := strconv.ParseInt(at, 10, 64)
 	i, errI := strconv.ParseInt(id, 10, 64)
-	return cursor{p, i}, errP == nil && errI == nil && i > 0
+	return cursor{a, i}, errA == nil && errI == nil && i > 0
 }
 
 func (h *web) fail(w http.ResponseWriter, err error) {
