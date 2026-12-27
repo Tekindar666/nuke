@@ -26,7 +26,8 @@ type item struct {
 	ID                                   int64
 	Title, Link, Author, Source, Summary string
 	Published                            time.Time
-	Read                                 bool
+	// ReadAt is zero for an unread item.
+	ReadAt time.Time
 }
 
 // sourceStatus is a source from the last good sources file and how its last fetch went.
@@ -214,44 +215,33 @@ func saveEntry(tx *sql.Tx, source string, e entry, now time.Time) error {
 
 func (s *Store) prune() error {
 	now := s.now()
-	if _, err := s.db.Exec("DELETE FROM items WHERE published < ?", now.Add(-keepItems).Unix()); err != nil {
+	if _, err := s.db.Exec("DELETE FROM items WHERE published < ?1 AND (read_at IS NULL OR read_at < ?1)", now.Add(-keepItems).Unix()); err != nil {
 		return err
 	}
 	_, err := s.db.Exec("DELETE FROM seen WHERE seen_at < ?", now.Add(-keepSeen).Unix())
 	return err
 }
 
-// cursor is the position of the last item on a page. The zero cursor is the top of the list.
+// cursor is the position of the last item on a page: its date, or when it was read in the read view.
+// The zero cursor is the top of the list.
 type cursor struct {
-	published, id int64
+	at, id int64
 }
 
-const selectItems = `SELECT i.id, i.title, i.link, i.author, s.name, i.summary, i.published, i.read_at IS NOT NULL
-	FROM items i JOIN sources s ON s.key = i.source `
-
-// items returns up to limit items after the cursor, newest first. An empty kind means all.
-// Items with the same date keep their feed's order.
-func (s *Store) items(kind string, after cursor, limit int) ([]item, error) {
-	return s.query(selectItems+`WHERE i.published >= ?1 AND (?2 = '' OR s.kind = ?2)
-		AND (?4 = 0 OR i.published < ?3 OR (i.published = ?3 AND i.id > ?4))
-		ORDER BY i.published DESC, i.id LIMIT ?5`,
-		s.now().Add(-keepItems).Unix(), kind, after.published, after.id, limit)
-}
-
-// markRead returns the item, or false if there's no such item.
-func (s *Store) markRead(id int64) (item, bool, error) {
-	if _, err := s.db.Exec("UPDATE items SET read_at = ? WHERE id = ? AND read_at IS NULL", s.now().Unix(), id); err != nil {
-		return item{}, false, err
+// items returns up to limit items after the cursor: unread ones by date, or with read, the ones read in
+// the last 30 days by when they were read, both newest first. An empty kind means all.
+// Unread items with the same date keep their feed's order.
+func (s *Store) items(kind string, read bool, after cursor, limit int) ([]item, error) {
+	at := "i.published"
+	if read {
+		at = "i.read_at"
 	}
-	list, err := s.query(selectItems+"WHERE i.id = ?", id)
-	if err != nil || len(list) == 0 {
-		return item{}, false, err
-	}
-	return list[0], true, nil
-}
-
-func (s *Store) query(q string, args ...any) ([]item, error) {
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.db.Query(`SELECT i.id, i.title, i.link, i.author, s.name, i.summary, i.published, COALESCE(i.read_at, 0)
+		FROM items i JOIN sources s ON s.key = i.source
+		WHERE (i.read_at IS NOT NULL) = ?1 AND `+at+` >= ?2 AND (?3 = '' OR s.kind = ?3)
+		AND (?5 = 0 OR `+at+` < ?4 OR (`+at+` = ?4 AND i.id > ?5))
+		ORDER BY `+at+` DESC, i.id LIMIT ?6`,
+		read, s.now().Add(-keepItems).Unix(), kind, after.at, after.id, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -259,12 +249,33 @@ func (s *Store) query(q string, args ...any) ([]item, error) {
 	var list []item
 	for rows.Next() {
 		var it item
-		var published int64
-		if err := rows.Scan(&it.ID, &it.Title, &it.Link, &it.Author, &it.Source, &it.Summary, &published, &it.Read); err != nil {
+		var published, readAt int64
+		if err := rows.Scan(&it.ID, &it.Title, &it.Link, &it.Author, &it.Source, &it.Summary, &published, &readAt); err != nil {
 			return nil, err
 		}
-		it.Published = time.Unix(published, 0)
+		it.Published, it.ReadAt = time.Unix(published, 0), fromUnix(readAt)
 		list = append(list, it)
 	}
 	return list, rows.Err()
+}
+
+// markRead reports whether there's such an item. One that's already read keeps its place in the read view.
+func (s *Store) markRead(id int64) (bool, error) {
+	// Items read within the same second get increasing times, so the read view has them in the right order.
+	return s.update(`UPDATE items SET read_at = COALESCE(read_at,
+		MAX(?, 1 + COALESCE((SELECT MAX(read_at) FROM items), 0))) WHERE id = ?`, s.now().Unix(), id)
+}
+
+// markUnread reports whether there's such an item that the unread view would still show.
+func (s *Store) markUnread(id int64) (bool, error) {
+	return s.update("UPDATE items SET read_at = NULL WHERE id = ? AND published >= ?", id, s.now().Add(-keepItems).Unix())
+}
+
+func (s *Store) update(q string, args ...any) (bool, error) {
+	res, err := s.db.Exec(q, args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }

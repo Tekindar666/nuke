@@ -6,10 +6,16 @@
 {{template "bottom"}}{{end}}
 
 {{define "feed"}}
-<div id="feed" class="feed">
+{{- /* hx-history: going back must not restore a snapshot with items that have been read since. */}}
+<div id="feed" class="feed" hx-history="false">
   <div class="filters">
     <nav class="pills" aria-label="Source" hx-target="#feed" hx-swap="outerHTML" hx-push-url="true">
       {{- range .Filters}}
+      <a id="{{.ID}}" href="{{.URL}}" hx-get="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}</a>
+      {{- end}}
+    </nav>
+    <nav class="pills" aria-label="Show" hx-target="#feed" hx-swap="outerHTML" hx-push-url="true">
+      {{- range .Views}}
       <a id="{{.ID}}" href="{{.URL}}" hx-get="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}</a>
       {{- end}}
     </nav>
@@ -28,38 +34,47 @@
   {{- else if .Failing}}
   <div class="failing">{{template "feed-failing" .Failing}}</div>
   {{- end}}
-  {{- if .List.Items}}
+  {{- if or .List.Items (eq .Empty "items")}}
   <ul class="items">
     {{- template "feed-items" .List}}
   </ul>
   {{- else if eq .Empty "sources"}}
   <p>No sources here yet.</p>
   <p class="muted">Add them to <code>feed/config/sources.json</code>: <a class="link" href="https://github.com/Tekindar666/nuke/blob/main/apps/dash/feed/README.md">how to</a></p>
-  {{- else if eq .Empty "waiting"}}
-  <p class="muted" hx-get="{{.URL}}" hx-trigger="load delay:2s" hx-target="#feed" hx-swap="outerHTML">Fetching for the first time…</p>
   {{- else}}
-  <p class="muted">Nothing new in the last 30 days.</p>
+  <p class="muted" hx-get="{{.URL}}" hx-trigger="load delay:2s" hx-target="#feed" hx-swap="outerHTML">Fetching for the first time…</p>
   {{- end}}
 </div>
 {{end}}
 
 {{define "feed-items"}}
     {{- range .Items}}{{template "feed-item" .}}{{end}}
+    {{- /* The last row is alone once every item is gone. CSS then shows the empty text, or the span, which loads the next items. */}}
     {{- with .More}}
-    <li class="more"><a class="button" href="{{.}}" hx-get="{{.}}" hx-target="closest li" hx-swap="outerHTML">show more</a></li>
+    <li class="more" hx-target="this" hx-swap="outerHTML"><a class="button" href="{{.}}" hx-get="{{.}}">show more</a><span hx-get="{{.}}" hx-trigger="intersect once"></span></li>
+    {{- else}}
+    <li class="empty muted">{{if .Read}}Nothing read in the last 30 days.{{else}}Nothing unread.{{end}}</li>
     {{- end}}
 {{- end}}
 
 {{define "feed-item"}}
-    <li id="item-{{.ID}}" {{if .Read}}class="read"{{end}} {{if .Swap}}hx-swap-oob="true"{{end}}>
+    {{- $read := not .ReadAt.IsZero}}
+    <li id="item-{{.ID}}" class="item">
       {{- /* htmx cancels a click on a link it handles, so the request is on a wrapper and the link opens by itself. */}}
-      <span class="title" {{if not .Read}}hx-post="/feed/{{.ID}}/read" hx-trigger="click, auxclick[button==1]" hx-swap="none"{{end}}><a id="link-{{.ID}}" href="{{.Link}}" target="_blank" rel="noopener noreferrer" {{if .Focus}}autofocus{{end}}>{{.Title}}</a></span>
-      <p class="meta">{{with .Author}}{{.}} · {{end}}{{.Source}} · {{template "feed-time" .Time}}{{if .Read}}<span class="visually-hidden"> · read</span>{{end}}</p>
+      <span class="title" {{if not $read}}hx-post="/feed/{{.ID}}/read" hx-trigger="click, auxclick[button==1]" hx-swap="none"{{end}}><a href="{{.Link}}" target="_blank" rel="noopener noreferrer" {{if .Focus}}autofocus{{end}}>{{.Title}}</a></span>
+      <p class="meta">{{with .Author}}{{.}} · {{end}}{{.Source}} · {{template "feed-time" .Time}}</p>
       {{- with .Summary}}
       <p class="summary">{{.}}</p>
       {{- end}}
+      {{- if not $read}}
+      <button class="remove" type="button" hx-post="/feed/{{.ID}}/read" hx-swap="none" aria-label="Remove: {{.Title}}">✕</button>
+      {{- else if .CanPutBack}}
+      <button type="button" hx-post="/feed/{{.ID}}/unread" hx-swap="none" aria-label="Put back: {{.Title}}">put back</button>
+      {{- end}}
     </li>
 {{- end}}
+
+{{define "feed-gone"}}<li id="item-{{.}}" hx-swap-oob="delete"></li>{{end}}
 
 {{define "feed-time"}}<time datetime="{{.ISO}}" title="{{.Local}}">{{.Ago}}</time>{{end}}
 

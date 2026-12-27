@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,9 +121,10 @@ func (w *world) request(method, path string, want int, headers ...string) string
 	return string(b)
 }
 
+// items returns the unread items.
 func (w *world) items() []item {
 	w.t.Helper()
-	list, err := w.st.items("", cursor{}, 1000)
+	list, err := w.st.items("", false, cursor{}, 1000)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -136,6 +138,34 @@ func (w *world) titles() string {
 		titles = append(titles, it.Title)
 	}
 	return strings.Join(titles, "|")
+}
+
+// show requests a page and returns the titles on it.
+func (w *world) show(url string) string {
+	w.t.Helper()
+	return shown(w.request("GET", url, http.StatusOK))
+}
+
+var (
+	itemID    = regexp.MustCompile(`<li id="item-(\d+)"`)
+	itemTitle = regexp.MustCompile(`noreferrer" (?:autofocus)?>([^<]*)</a>`)
+	more      = regexp.MustCompile(`class="button" href="([^"]*)"`)
+)
+
+func shown(page string) string {
+	var titles []string
+	for _, m := range itemTitle.FindAllStringSubmatch(page, -1) {
+		titles = append(titles, m[1])
+	}
+	return strings.Join(titles, "|")
+}
+
+// moreURL is where "show more" goes, or "" without it.
+func moreURL(page string) string {
+	if m := more.FindStringSubmatch(page); m != nil {
+		return html.UnescapeString(m[1])
+	}
+	return ""
 }
 
 var tags = regexp.MustCompile(`<[^>]*>`)
@@ -352,24 +382,27 @@ func TestDuplicatesAndReadState(t *testing.T) {
 	if got := w.titles(); got != "old title|other" {
 		t.Fatalf("items: %s", got)
 	}
-	read := fmt.Sprintf("/feed/%d/read", w.items()[0].ID)
+	id := w.items()[0].ID
+	read := fmt.Sprintf("/feed/%d/read", id)
 	fragment := w.request("POST", read, http.StatusOK)
-	contains(t, fragment, `class="read"`, `hx-swap-oob="true"`, "old title")
-	lacks(t, fragment, "hx-post", "<html", "other")
+	if want := fmt.Sprintf(`<li id="item-%d" hx-swap-oob="delete"></li>`, id); fragment != want {
+		t.Errorf("got %s, want %s", fragment, want)
+	}
 	w.request("POST", read, http.StatusOK)
-	w.request("POST", "/feed/999/read", http.StatusNotFound)
-	w.request("POST", "/feed/x/read", http.StatusNotFound)
-	w.request("POST", fmt.Sprintf("/feed/%d/read", w.items()[1].ID), http.StatusForbidden, "Sec-Fetch-Site", "cross-site")
+	for _, path := range []string{"/feed/999/read", "/feed/x/read", "/feed/999/unread", "/feed/x/unread"} {
+		w.request("POST", path, http.StatusNotFound)
+	}
+	w.request("POST", fmt.Sprintf("/feed/%d/read", w.items()[0].ID), http.StatusForbidden, "Sec-Fetch-Site", "cross-site")
 
 	w.pages[blogURL] = rss(rssItem("1", "new title", noon), rssItem("2", "other", noon.Add(-2*time.Hour)))
 	w.at(noon.Add(time.Hour))
 	w.refresh()
-	list := w.items()
-	if len(list) != 2 || list[0].Title != "new title" || !list[0].Read || list[1].Read || !list[0].Published.Equal(noon.Add(-time.Hour)) {
-		t.Fatalf("after the refresh: %+v", list)
+	if got := w.titles(); got != "other" {
+		t.Errorf("unread after the refresh: %s", got)
 	}
-	if n := strings.Count(w.request("GET", "/feed", http.StatusOK), `class="read"`); n != 1 {
-		t.Errorf("%d read items on the page, want 1", n)
+	list, err := w.st.items("", true, cursor{}, 10)
+	if err != nil || len(list) != 1 || list[0].Title != "new title" || !list[0].Published.Equal(noon.Add(-time.Hour)) || !list[0].ReadAt.Equal(noon) {
+		t.Errorf("read after the refresh: %+v, %v", list, err)
 	}
 }
 
@@ -434,7 +467,9 @@ func TestOldItemsGoEvenIfTheSourceFails(t *testing.T) {
 	w.refresh()
 	delete(w.pages, blogURL)
 	w.at(noon.Add(31 * 24 * time.Hour))
-	contains(t, w.request("GET", "/feed", http.StatusOK), "Nothing new")
+	if got := w.show("/feed"); got != "" {
+		t.Errorf("still shown: %s", got)
+	}
 	w.refresh()
 	var n int
 	if err := w.st.db.QueryRow("SELECT COUNT(*) FROM items").Scan(&n); err != nil || n != 0 {
@@ -558,8 +593,11 @@ func TestSourcesFile(t *testing.T) {
 	contains(t, w.request("GET", "/feed", http.StatusOK), "No sources here yet")
 	w.write(blogSource)
 	w.refresh()
-	if n := strings.Count(w.request("GET", "/feed", http.StatusOK), `class="read"`); n != 1 {
-		t.Errorf("%d read items, want 1", n)
+	if got := w.titles(); got != "newer post|newest post" {
+		t.Errorf("unread: %s", got)
+	}
+	if got := w.show("/feed?view=read"); got != "post" {
+		t.Errorf("read: %s", got)
 	}
 }
 
@@ -710,15 +748,15 @@ func TestPage(t *testing.T) {
 	contains(t, page, "<title>feed</title>", `aria-current="page">all</a>`, "refreshed <time", "story", `hx-trigger="click, auxclick[button==1]"`)
 	page = w.request("GET", "/feed?kind=blog", http.StatusOK, "HX-Request", "true", "HX-History-Restore-Request", "true")
 	contains(t, page, "<html", `aria-current="page">blogs</a>`)
-	lacks(t, page, "story", "autofocus")
+	lacks(t, page, ">story<", "autofocus")
 	contains(t, w.request("GET", "/feed?kind=youtube", http.StatusOK), "No sources here yet")
 	w.request("GET", "/feed?kind=x", http.StatusBadRequest)
+	w.request("GET", "/feed?view=x", http.StatusBadRequest)
 	for _, after := range []string{"x", "1", "1-", "1-0", "1-x"} {
 		w.request("GET", "/feed?after="+after, http.StatusBadRequest)
 	}
 
-	more := regexp.MustCompile(`href="([^"]*)" hx-get="[^"]*" hx-target="closest li"`)
-	title := regexp.MustCompile(`post (\d+)\.`)
+	title := regexp.MustCompile(`>post (\d+)\.`)
 	url, seen := "/feed?kind=blog", 0
 	for _, want := range []int{50, 50, 20} {
 		page := w.request("GET", url, http.StatusOK, "HX-Request", "true")
@@ -736,13 +774,161 @@ func TestPage(t *testing.T) {
 		if n := strings.Count(page, "autofocus"); (n == 1) != (seen > 50) {
 			t.Errorf("%s: %d items with autofocus", url, n)
 		}
-		m := more.FindStringSubmatch(page)
-		if (m != nil) != (seen < 120) {
-			t.Fatalf("%s: show more: %v", url, m)
+		next := moreURL(page)
+		if (next != "") != (seen < 120) {
+			t.Fatalf("%s: show more: %q", url, next)
 		}
-		if m != nil {
-			url = strings.ReplaceAll(m[1], "&amp;", "&")
+		url = next
+	}
+}
+
+func TestViews(t *testing.T) {
+	var list []string
+	kinds := []string{kindYouTube, kindBlog, kindHackerNews}
+	for _, kind := range kinds {
+		list = append(list, fmt.Sprintf(`{"kind": %q, "name": %[1]q, "url": "https://%[1]s.example/"}`, kind))
+	}
+	w := newWorld(t, "["+strings.Join(list, ",")+"]")
+	for i, kind := range kinds {
+		w.pages["https://"+kind+".example/"] = rss(
+			rssItem("1", kind+" 1", noon.Add(-time.Duration(i+1)*time.Hour)),
+			rssItem("2", kind+" 2", noon.Add(-time.Duration(i+11)*time.Hour)))
+	}
+	w.refresh()
+	ids := map[string]int64{}
+	for _, it := range w.items() {
+		ids[it.Title] = it.ID
+	}
+	mark := func(title, state string) {
+		t.Helper()
+		w.request("POST", fmt.Sprintf("/feed/%d/%s", ids[title], state), http.StatusOK)
+	}
+	check := func(kind, unread, read string) {
+		t.Helper()
+		for _, tt := range []struct {
+			read bool
+			want string
+		}{{false, unread}, {true, read}} {
+			url := pageURL(kind, tt.read, cursor{})
+			if got := w.show(url); got != tt.want {
+				t.Errorf("%s: %q, want %q", url, got, tt.want)
+			}
 		}
+	}
+
+	// All in the same second; the last one read still comes first.
+	mark("youtube 2", "read")
+	mark("blog 1", "read")
+	mark("hackernews 1", "read")
+	mark("youtube 1", "read")
+	mark("youtube 2", "read")
+	w.refresh()
+	check("", "blog 2|hackernews 2", "youtube 1|hackernews 1|blog 1|youtube 2")
+	check(kindYouTube, "", "youtube 1|youtube 2")
+	check(kindBlog, "blog 2", "blog 1")
+	check(kindHackerNews, "hackernews 2", "hackernews 1")
+	check(kindBilibili, "", "")
+	contains(t, w.request("GET", "/feed?kind=youtube", http.StatusOK), "<li class=\"empty muted\">Nothing unread.</li>")
+
+	mark("youtube 2", "unread")
+	mark("blog 1", "unread")
+	mark("blog 1", "unread")
+	w.refresh()
+	check("", "blog 1|youtube 2|blog 2|hackernews 2", "youtube 1|hackernews 1")
+	check(kindYouTube, "youtube 2", "youtube 1")
+	check(kindBlog, "blog 1|blog 2", "")
+	check(kindHackerNews, "hackernews 2", "hackernews 1")
+	contains(t, w.request("GET", "/feed?kind=blog&view=read", http.StatusOK), "Nothing read in the last 30 days.")
+
+	page := w.request("GET", "/feed?kind=youtube&view=read", http.StatusOK)
+	contains(t, page, `href="/feed?kind=blog&amp;view=read"`, `href="/feed?kind=youtube"`, `aria-current="page">youtube</a>`, `aria-current="page">read</a>`,
+		`aria-label="Put back: youtube 1"`)
+	lacks(t, page, `/read"`)
+	page = w.request("GET", "/feed?kind=youtube", http.StatusOK)
+	contains(t, page, `href="/feed?kind=youtube&amp;view=read"`, `aria-current="page">unread</a>`, `aria-label="Remove: youtube 2"`)
+	lacks(t, page, `/unread"`)
+}
+
+func TestPagingAfterItemsVanish(t *testing.T) {
+	w := newWorld(t, blogSource)
+	var posts, want []string
+	for i := range 120 {
+		posts = append(posts, rssItem(fmt.Sprint(i), fmt.Sprintf("post %d", i), noon.Add(-time.Duration(i/10)*time.Hour)))
+		want = append(want, fmt.Sprintf("post %d", i))
+	}
+	w.pages[blogURL] = rss(posts...)
+	w.refresh()
+	all := w.items()
+
+	// pages loads the whole view. Between two pages, the first and last item on the page vanish.
+	pages := func(url, action string) string {
+		t.Helper()
+		var got []string
+		for url != "" {
+			page := w.request("GET", url, http.StatusOK, "HX-Request", "true")
+			got = append(got, shown(page))
+			ids := itemID.FindAllStringSubmatch(page, -1)
+			for _, id := range []string{ids[0][1], ids[len(ids)-1][1]} {
+				w.request("POST", "/feed/"+id+"/"+action, http.StatusOK)
+			}
+			url = moreURL(page)
+		}
+		return strings.Join(got, "|")
+	}
+	if got := pages("/feed", "read"); got != strings.Join(want, "|") {
+		t.Errorf("unread: %s", got)
+	}
+	if got := w.show("/feed?view=read"); got != "post 119|post 100|post 99|post 50|post 49|post 0" {
+		t.Errorf("read: %s", got)
+	}
+
+	for i := range all {
+		w.at(noon.Add(time.Duration(i) * time.Minute))
+		if _, err := w.st.markUnread(all[i].ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.st.markRead(all[i].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slices.Reverse(want)
+	if got := pages("/feed?kind=blog&view=read", "unread"); got != strings.Join(want, "|") {
+		t.Errorf("read: %s", got)
+	}
+	if got := w.show("/feed"); got != "post 0|post 19|post 20|post 69|post 70|post 119" {
+		t.Errorf("put back: %s", got)
+	}
+}
+
+func TestReadItemsStayThirtyDaysAfterReading(t *testing.T) {
+	const day = 24 * time.Hour
+	w := newWorld(t, blogSource)
+	w.pages[blogURL] = rss(rssItem("1", "read", noon), rssItem("2", "unread", noon))
+	w.refresh()
+	path := fmt.Sprintf("/feed/%d/", w.items()[0].ID)
+	w.at(noon.Add(20 * day))
+	w.request("POST", path+"read", http.StatusOK)
+
+	w.at(noon.Add(49 * day))
+	w.refresh()
+	if got := w.show("/feed?view=read"); got != "read" {
+		t.Errorf("read: %q", got)
+	}
+	// It's too old for the unread view, so putting it back would lose it.
+	lacks(t, w.request("GET", "/feed?view=read", http.StatusOK), "put back")
+	w.request("POST", path+"unread", http.StatusNotFound)
+
+	w.at(noon.Add(51 * day))
+	if got := w.show("/feed?view=read"); got != "" {
+		t.Errorf("after 30 days: %q", got)
+	}
+	w.refresh()
+	var n int
+	if err := w.st.db.QueryRow("SELECT COUNT(*) FROM items").Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d items left, %v", n, err)
+	}
+	if got := w.show("/feed"); got != "" {
+		t.Errorf("came back: %q", got)
 	}
 }
 
