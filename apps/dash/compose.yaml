@@ -20,6 +20,7 @@ services:
       # Also the timezone of projects progress entry headings and the screen time page.
       TZ: America/Los_Angeles
       TREE_PATH: /tree/tree.json
+      FEED_SOURCES_PATH: /feed/sources.json
     ports:
       - "127.0.0.1:8100:8080"
     volumes:
@@ -27,6 +28,8 @@ services:
       - db:/db
       # Learning plan, tracked in git. The directory, not the file: editors replace the file by rename.
       - ./tree:/tree
+      # Feed sources (sources.json), edited by hand. The directory for the same reason; dash only reads it.
+      - ./feed/config:/feed:ro
       # Docker sidebar. Read access to the socket is close to root on the host.
       - /var/run/docker.sock:/var/run/docker.sock
       # Server status: host network tables (sockets, Tailscale address), read-only. See README.
@@ -49,5 +52,5 @@ volumes:
   cache:
     labels:
       nuke.backup: "false"
-  # Projects and screen time SQLite databases. Backed up.
+  # Projects, screen time and feed SQLite databases. Backed up.
   db:

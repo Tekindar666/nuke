@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
 	"time"
 
+	"github.com/Tekindar666/nuke/feed"
 	"github.com/Tekindar666/nuke/projects"
 	"github.com/Tekindar666/nuke/screentime"
 	"github.com/Tekindar666/nuke/tree"
@@ -79,12 +81,27 @@ func main() {
 	}
 	screentime.Register(http.DefaultServeMux, screentimeStore, newLayout("screentime"))
 
+	feedPath := os.Getenv("FEED_DB_PATH")
+	if feedPath == "" {
+		feedPath = "feed.db"
+	}
+	feedStore, err := feed.Open(feedPath)
+	if err != nil {
+		log.Fatalf("open %s: %v", feedPath, err)
+	}
+	sourcesPath := os.Getenv("FEED_SOURCES_PATH")
+	if sourcesPath == "" {
+		sourcesPath = "feed/config/sources.json"
+	}
+	feed.Register(http.DefaultServeMux, feedStore, newLayout("feed"))
+	go feed.Refresh(context.Background(), feedStore, sourcesPath, os.Getenv("BILIBILI_SESSDATA"))
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	log.Printf("listening on :%s, db %s, tree %s, screen time %s", port, dbPath, treePath, screentimePath)
+	log.Printf("listening on :%s, db %s, tree %s, screen time %s, feed %s, feed sources %s", port, dbPath, treePath, screentimePath, feedPath, sourcesPath)
 	// No login, so reject cross-site browser writes (a page Ed visits POSTing to the tailnet URL).
 	// curl and other non-browser clients send no Origin/Sec-Fetch-Site headers and pass.
 	log.Fatal(http.ListenAndServe(":"+port, http.NewCrossOriginProtection().Handler(http.DefaultServeMux)))

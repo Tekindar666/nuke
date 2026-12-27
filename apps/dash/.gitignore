@@ -1,2 +1,6 @@
 backlogger.db*
 screentime.db*
+feed.db*
+# The repo is public and the real list shows what Ed follows. Also covers the import's temp file.
+feed/config/*
+!feed/config/sources.example.json

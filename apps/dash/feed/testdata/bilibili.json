@@ -1,0 +1,62 @@
+{
+  "code": 0,
+  "message": "0",
+  "ttl": 1,
+  "data": {
+    "has_more": true,
+    "items": [
+      {
+        "id_str": "966887968322093078",
+        "modules": {
+          "module_author": {"mid": 3546730050096047, "name": "青岛LUCIFER", "pub_action": "投稿了视频", "pub_time": "刚刚", "pub_ts": 1781092800, "type": "AUTHOR_TYPE_NORMAL"},
+          "module_dynamic": {
+            "additional": null,
+            "desc": null,
+            "major": {
+              "archive": {"aid": "112981396619958", "bvid": "BV1oeWNebEv2", "desc": "给老板娘贴睫毛贴了半天\n不开心哈哈哈。", "duration_text": "00:16", "jump_url": "//www.bilibili.com/video/BV1oeWNebEv2/", "title": "老板娘今天是可爱鬼呀！", "type": 1},
+              "type": "MAJOR_TYPE_ARCHIVE"
+            },
+            "topic": null
+          }
+        },
+        "type": "DYNAMIC_TYPE_AV",
+        "visible": true
+      },
+      {
+        "id_str": "966873782060843027",
+        "modules": {
+          "module_author": {"mid": 266765166, "name": "漫士沉思录", "pub_ts": 1781089200, "type": "AUTHOR_TYPE_UGC_SEASON"},
+          "module_dynamic": {
+            "major": {
+              "ugc_season": {"aid": 1756441068, "desc": "-", "jump_url": "//www.bilibili.com/video/BV1d4421Z7nW/", "title": "【漫士科普】如何最简单且本质地理解欧拉公式？"},
+              "type": "MAJOR_TYPE_UGC_SEASON"
+            }
+          }
+        },
+        "type": "DYNAMIC_TYPE_UGC_SEASON",
+        "visible": true
+      },
+      {
+        "id_str": "966831498138222598",
+        "modules": {
+          "module_author": {"mid": 1, "name": "picture", "pub_ts": 1781089200},
+          "module_dynamic": {"major": {"draw": {"id": 325833790, "items": []}, "type": "MAJOR_TYPE_DRAW"}}
+        },
+        "type": "DYNAMIC_TYPE_DRAW",
+        "visible": true
+      },
+      {
+        "id_str": "966831498138222599",
+        "modules": {
+          "module_author": {"mid": 1, "name": "repost", "pub_ts": 1781089200},
+          "module_dynamic": {"desc": {"text": "转发动态"}, "major": null}
+        },
+        "type": "DYNAMIC_TYPE_FORWARD",
+        "visible": true
+      },
+      {"id_str": "1", "modules": "not an object"}
+    ],
+    "offset": "966831498138222599",
+    "update_num": 0
+  }
+}

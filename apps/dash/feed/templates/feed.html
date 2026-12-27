@@ -1,0 +1,70 @@
+{{define "page"}}{{template "top" "feed"}}
+  <main>
+    <h1 class="visually-hidden">Feed</h1>
+{{template "feed" .}}
+  </main>
+{{template "bottom"}}{{end}}
+
+{{define "feed"}}
+<div id="feed" class="feed">
+  <div class="filters">
+    <nav class="pills" aria-label="Source" hx-target="#feed" hx-swap="outerHTML" hx-push-url="true">
+      {{- range .Filters}}
+      <a id="{{.ID}}" href="{{.URL}}" hx-get="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Label}}</a>
+      {{- end}}
+    </nav>
+    {{- with .Refreshed}}
+    <p class="refreshed">refreshed {{template "feed-time" .}}</p>
+    {{- end}}
+  </div>
+  {{- with .FileError}}
+  <p class="failing"><span class="error">sources file</span> {{.}}{{if $.HasList}}. The previous list stays in use until it’s fixed.{{end}}</p>
+  {{- end}}
+  {{- if .Collapse}}
+  <details class="failing">
+    <summary><span class="error">{{len .Failing}} sources are failing</span></summary>
+    {{template "feed-failing" .Failing}}
+  </details>
+  {{- else if .Failing}}
+  <div class="failing">{{template "feed-failing" .Failing}}</div>
+  {{- end}}
+  {{- if .List.Items}}
+  <ul class="items">
+    {{- template "feed-items" .List}}
+  </ul>
+  {{- else if eq .Empty "sources"}}
+  <p>No sources here yet.</p>
+  <p class="muted">Add them to <code>feed/config/sources.json</code>: <a class="link" href="https://github.com/Tekindar666/nuke/blob/main/apps/dash/feed/README.md">how to</a></p>
+  {{- else if eq .Empty "waiting"}}
+  <p class="muted" hx-get="{{.URL}}" hx-trigger="load delay:2s" hx-target="#feed" hx-swap="outerHTML">Fetching for the first time…</p>
+  {{- else}}
+  <p class="muted">Nothing new in the last 30 days.</p>
+  {{- end}}
+</div>
+{{end}}
+
+{{define "feed-items"}}
+    {{- range .Items}}{{template "feed-item" .}}{{end}}
+    {{- with .More}}
+    <li class="more"><a class="button" href="{{.}}" hx-get="{{.}}" hx-target="closest li" hx-swap="outerHTML">show more</a></li>
+    {{- end}}
+{{- end}}
+
+{{define "feed-item"}}
+    <li id="item-{{.ID}}" {{if .Read}}class="read"{{end}} {{if .Swap}}hx-swap-oob="true"{{end}}>
+      {{- /* htmx cancels a click on a link it handles, so the request is on a wrapper and the link opens by itself. */}}
+      <span class="title" {{if not .Read}}hx-post="/feed/{{.ID}}/read" hx-trigger="click, auxclick[button==1]" hx-swap="none"{{end}}><a id="link-{{.ID}}" href="{{.Link}}" target="_blank" rel="noopener noreferrer" {{if .Focus}}autofocus{{end}}>{{.Title}}</a></span>
+      <p class="meta">{{with .Author}}{{.}} · {{end}}{{.Source}} · {{template "feed-time" .Time}}{{if .Read}}<span class="visually-hidden"> · read</span>{{end}}</p>
+      {{- with .Summary}}
+      <p class="summary">{{.}}</p>
+      {{- end}}
+    </li>
+{{- end}}
+
+{{define "feed-time"}}<time datetime="{{.ISO}}" title="{{.Local}}">{{.Ago}}</time>{{end}}
+
+{{define "feed-failing"}}<ul>
+      {{- range .}}
+      <li><span class="error">{{.Name}}</span> {{.Reason}} · {{with .LastOK}}last worked {{template "feed-time" .}}{{else}}never worked{{end}}</li>
+      {{- end}}
+    </ul>{{end}}

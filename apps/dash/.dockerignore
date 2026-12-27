@@ -3,6 +3,8 @@
 cache.json
 backlogger.db*
 screentime.db*
+feed.db*
+feed/config
 *.md
 compose.yaml
 Dockerfile
