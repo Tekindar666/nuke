@@ -9,6 +9,7 @@ apps/        my own code (source + Dockerfile + compose.yaml)
 services/    other people's software, config only
   vaultwarden/  password manager   https://tekindar.tail14cac9.ts.net
   opengym/      gym tracker         https://tekindar.tail14cac9.ts.net:8443
+  linkding/     bookmarks           https://tekindar.tail14cac9.ts.net:10001
   rex/          terminal server (host service, not Docker)
 scripts/     backup, restore, tailscale
 ```

@@ -1,0 +1,17 @@
+name: linkding
+
+services:
+  linkding:
+    image: sissbruecker/linkding:latest
+    container_name: linkding
+    restart: unless-stopped
+    environment:
+      # tailscale serve ends HTTPS, so linkding sees plain http and would reject logins.
+      LD_CSRF_TRUSTED_ORIGINS: "https://tekindar.tail14cac9.ts.net:10001"
+    ports:
+      - "127.0.0.1:8110:9090"
+    volumes:
+      - linkding-data:/etc/linkding/data
+
+volumes:
+  linkding-data:
