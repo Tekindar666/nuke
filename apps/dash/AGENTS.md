@@ -6,7 +6,7 @@ Read `README.md` for what this is and how it's designed, and `roadmap.md` for pr
 
 - Ed is learning Go. Default: Ed writes the code; explain, hint, and review.
 - Only implement when asked. The LeetCode fetcher is delegated to the agent.
-- Exception: `projects/`, `tree/`, `screentime/` and `feed/` are agent-built. Agents may implement there directly when asked. Read that folder's `README.md` first. Changes outside them (wiring in `main.go`, `templates/layout.html`, `static/style.css`) follow the rule above.
+- Exception: `projects/`, `tree/`, `screentime/`, `feed/` and `memory/` are agent-built. Agents may implement there directly when asked. Read that folder's `README.md` first. Changes outside them (wiring in `main.go`, `templates/layout.html`, `static/style.css`) follow the rule above.
 - Follow the principles and design in `README.md`. Ask before adding dependencies or new packages/folders.
 - No `types/`, `utils/`, `models/` folders. Group by feature.
 - Update `README.md` when a design decision changes.
@@ -35,6 +35,12 @@ Read `README.md` for what this is and how it's designed, and `roadmap.md` for pr
 - `BILIBILI_SESSDATA` is a login secret: never log, show or store it, or put it in an error. Send it only to `https://api.bilibili.com`, without following redirects.
 - `config/sources.json` is Ed's real list. The repo is public, so it's gitignored: never commit it or copy its entries into the example, docs or tests. For testing, copy `config/sources.example.json` to a temp dir and point `FEED_SOURCES_PATH` there.
 
+## memory/
+
+- `package memory`, no import of dash's `main`. An API for agents only: no web page, nav pill, CSS or JS. Dependencies: standard library, `modernc.org/sqlite`.
+- Notes live only in the database, never in git.
+- When an endpoint or a rule changes, update `memory/api.txt` (the `GET /api/memory/guide` guide) and the tests.
+
 ## Checks
 
 ```bash
@@ -42,4 +48,4 @@ gofmt -l . && go vet ./... && go test ./...
 docker build -t dash:test .   # remove the image afterwards
 ```
 
-Run the server from `apps/dash` so `.env` is found. Fetching from GitHub can take ~25s. Use throwaway DBs, a throwaway tree and throwaway feed sources for manual runs: `T=$(mktemp -d); cp tree/tree.json $T/; cp feed/config/sources.example.json $T/sources.json; PORT=18100 DB_PATH=$T/t.db SCREENTIME_DB_PATH=$T/s.db FEED_DB_PATH=$T/f.db FEED_SOURCES_PATH=$T/sources.json TREE_PATH=$T/tree.json go run .`
+Run the server from `apps/dash` so `.env` is found. Fetching from GitHub can take ~25s. Use throwaway DBs, a throwaway tree and throwaway feed sources for manual runs: `T=$(mktemp -d); cp tree/tree.json $T/; cp feed/config/sources.example.json $T/sources.json; PORT=18100 DB_PATH=$T/t.db SCREENTIME_DB_PATH=$T/s.db FEED_DB_PATH=$T/f.db MEMORY_DB_PATH=$T/m.db FEED_SOURCES_PATH=$T/sources.json TREE_PATH=$T/tree.json go run .`

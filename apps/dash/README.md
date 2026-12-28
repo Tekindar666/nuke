@@ -1,12 +1,12 @@
 # dash
 
-Self-hosted personal dashboard backend in Go. Six pages: activity shows heatmaps (GitHub, LeetCode, OpenGym), server shows the host's resources, network, Docker containers and listening ports, projects is a backlog of Ed's project ideas with an API for agents (see `projects/README.md`), tree is Ed's learning roadmap drawn as a garden of ASCII trees, one per goal, with a checklist of its topics (see `tree/README.md`), screen time shows where Ed's time goes on his Mac and PC (see `screentime/README.md`, which also has the setup steps), and feed lists new items from YouTube, bilibili, Hacker News and blogs (see `feed/README.md`, which also explains how to add sources). Progress is tracked in `roadmap.md`.
+Self-hosted personal dashboard backend in Go. Six pages: activity shows heatmaps (GitHub, LeetCode, OpenGym), server shows the host's resources, network, Docker containers and listening ports, projects is a backlog of Ed's project ideas with an API for agents (see `projects/README.md`), tree is Ed's learning roadmap drawn as a garden of ASCII trees, one per goal, with a checklist of its topics (see `tree/README.md`), screen time shows where Ed's time goes on his Mac and PC (see `screentime/README.md`, which also has the setup steps), and feed lists new items from YouTube, bilibili, Hacker News and blogs (see `feed/README.md`, which also explains how to add sources). It also serves an API without a page: memory, notes shared by Ed's coding agents (see `memory/README.md`). Progress is tracked in `roadmap.md`.
 
 ## Principles
 
 - Lightweight: standard library first, no extra services (no Redis, no DB server).
 - One binary serves the whole UI (htmx + `html/template`, no frontend build). Templates and static files are embedded with `go:embed`.
-- Keep it in `package main`, split by feature into files. Exceptions: `projects/`, `tree/`, `screentime/` and `feed/` are their own agent-built packages.
+- Keep it in `package main`, split by feature into files. Exceptions: `projects/`, `tree/`, `screentime/`, `feed/` and `memory/` are their own agent-built packages.
 
 ## Design
 
@@ -39,6 +39,7 @@ Self-hosted personal dashboard backend in Go. Six pages: activity shows heatmaps
 - Tree: `/tree` (the garden) and `POST /tree/{goal}/{topic}` (toggle a topic, returns that goal's fragment). Data is the git-tracked JSON file at `TREE_PATH`, read on every request and edited by hand; there's no UI to edit the plan.
 - Screen time: `/screentime` (`?range=7d`, `?device=`) and `PUT /api/screentime/{device}/{day}`, which a collector on each machine calls every 5 minutes. Data is SQLite at `SCREENTIME_DB_PATH`.
 - Feed: `/feed` (unread items, or read ones with `?view=read`; `?kind=`, `?after=`), `POST /feed/{id}/read` and `POST /feed/{id}/unread`. A background loop fetches the sources in the hand-edited JSON file at `FEED_SOURCES_PATH` every 30 minutes. Data is SQLite at `FEED_DB_PATH`.
+- Memory: `/api/memory` (index, `?q=` search), `/api/memory/{name}` (read, save, delete a note) and `GET /api/memory/guide` (the guide). For agents only: no page, no nav pill. Data is SQLite at `MEMORY_DB_PATH`.
 - `http.CrossOriginProtection` wraps the whole mux: there's no login, so it rejects cross-site browser writes. curl passes.
 - Style: dark only, follows Ed's portfolio (`#111` background, `#292929` lines and pills). Activity uses an 880px column for the heatmaps, server 1040px; projects, screen time and feed pages keep 640px, tree uses the full width.
 - Dot colors: green = running and healthy or no health check; yellow = restarting, paused, unhealthy, or health check starting; red = everything else (exited, dead, created). Health comes from the `Health` field in the container list, added in Engine API v1.52 (Docker 29). On older engines, unhealthy containers show green.
@@ -61,6 +62,7 @@ Self-hosted personal dashboard backend in Go. Six pages: activity shows heatmaps
 - `tree/`: tree page, its renderer and `tree.json`, the learning plan (own package, own templates and tests)
 - `screentime/`: screen time page and API, plus the collector that runs on the Mac and PC (own package, own templates and tests)
 - `feed/`: feed page, fetching, `config/` (the list of sources: `sources.json`, gitignored, and `sources.example.json`) and the YouTube import (own package, own templates and tests)
+- `memory/`: shared notes API for agents (own package and tests, no templates)
 - `Dockerfile`, `compose.yaml`: homelab deploy (see below)
 
 ## Run
@@ -70,7 +72,7 @@ go run .                                # from apps/dash, so .env is found
 open http://localhost:8080
 ```
 
-Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080), optional `CACHE_PATH` (default `cache.json`), optional `DB_PATH` (projects SQLite, default `backlogger.db`, gitignored), optional `SCREENTIME_DB_PATH` (screen time SQLite, default `screentime.db`, gitignored), optional `FEED_DB_PATH` (feed SQLite, default `feed.db`, gitignored), optional `FEED_SOURCES_PATH` (feed sources, default `feed/config/sources.json`, gitignored), optional `BILIBILI_SESSDATA` (bilibili login cookie, a secret, see `feed/README.md`), optional `TZ` (progress entry headings, and which day is today on the screen time page), optional `HOST_NET` (host `/proc/net` view, default `/proc/net`), optional `DISK_PATH` (default `/`), optional `TREE_PATH` (learning plan, default `tree/tree.json`), `DOCKER_GID`, `DASH_UID` and `DASH_GID` (compose only, see below). Locally the Docker card and port services use `/var/run/docker.sock` directly, so your user needs access to it (e.g. be in the `docker` group).
+Env (`.env` / `.env.local`, gitignored): `GITHUB_TOKEN`, `GITHUB_NAME`, `LEETCODE_NAME`, `OPENGYM_URL`, `OPENGYM_TOKEN`, optional `PORT` (default 8080), optional `CACHE_PATH` (default `cache.json`), optional `DB_PATH` (projects SQLite, default `backlogger.db`, gitignored), optional `SCREENTIME_DB_PATH` (screen time SQLite, default `screentime.db`, gitignored), optional `FEED_DB_PATH` (feed SQLite, default `feed.db`, gitignored), optional `FEED_SOURCES_PATH` (feed sources, default `feed/config/sources.json`, gitignored), optional `MEMORY_DB_PATH` (memory SQLite, default `memory.db`, gitignored), optional `BILIBILI_SESSDATA` (bilibili login cookie, a secret, see `feed/README.md`), optional `TZ` (progress entry headings, and which day is today on the screen time page and for memory notes), optional `HOST_NET` (host `/proc/net` view, default `/proc/net`), optional `DISK_PATH` (default `/`), optional `TREE_PATH` (learning plan, default `tree/tree.json`), `DOCKER_GID`, `DASH_UID` and `DASH_GID` (compose only, see below). Locally the Docker card and port services use `/var/run/docker.sock` directly, so your user needs access to it (e.g. be in the `docker` group).
 
 ## Deploy (homelab)
 
@@ -81,7 +83,7 @@ docker compose up -d --build            # openGym must be running first
 - Image: multi-stage build, static Go binary on `distroless/static` (nonroot, has CA certs and tzdata).
 - Listens on `127.0.0.1:8100`. Reached only over Tailscale: `https://tekindar.tail14cac9.ts.net:10000` (`scripts/tailscale-serve.sh`).
 - Cache lives in the `cache` volume at `/data/cache.json`, skipped by backups.
-- The projects, screen time and feed DBs live in the `db` volume at `/db/backlogger.db`, `/db/screentime.db` and `/db/feed.db`, backed up by `scripts/backup.sh`.
+- The projects, screen time, feed and memory DBs live in the `db` volume at `/db/backlogger.db`, `/db/screentime.db`, `/db/feed.db` and `/db/memory.db`, backed up by `scripts/backup.sh`.
 - Tree: `compose.yaml` bind-mounts the host folder `./tree` (this repo's `apps/dash/tree`) at `/tree` and sets `TREE_PATH=/tree/tree.json`. It mounts the directory, not the file: editors and git replace the file by rename, and a single-file mount would keep showing the old one. Toggles rewrite the file in the repo, so they show up as uncommitted changes on the homelab; Ed commits them by hand. The container can write the whole folder (the package's Go source too), but only ever writes `tree.json` and its temp file.
 - Feed sources: `compose.yaml` bind-mounts `./feed/config` read-only at `/feed` and sets `FEED_SOURCES_PATH=/feed/sources.json`. The directory, not the file, for the same reason as the tree. The repo is public, so `sources.json` isn't in git: create it once with `cp feed/config/sources.example.json feed/config/sources.json`.
 - User: the container runs as Ed's host user (`user: ${DASH_UID}:${DASH_GID}`), so it can replace `tree.json` and the file stays Ed's, editable in place by him and agents. Set both in `.env` (`id -u`, `id -g`; 1000 on tekindar); compose refuses to start without them. The same values are build args: the image creates `/data` and `/db` owned by that user, so new volumes are writable. Without the args the image keeps distroless nonroot (65532).

@@ -4,6 +4,7 @@ cache.json
 backlogger.db*
 screentime.db*
 feed.db*
+memory.db*
 feed/config
 *.md
 compose.yaml

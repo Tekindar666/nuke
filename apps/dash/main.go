@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Tekindar666/nuke/feed"
+	"github.com/Tekindar666/nuke/memory"
 	"github.com/Tekindar666/nuke/projects"
 	"github.com/Tekindar666/nuke/screentime"
 	"github.com/Tekindar666/nuke/tree"
@@ -96,12 +97,22 @@ func main() {
 	feed.Register(http.DefaultServeMux, feedStore, newLayout("feed"))
 	go feed.Refresh(context.Background(), feedStore, sourcesPath, os.Getenv("BILIBILI_SESSDATA"))
 
+	memoryPath := os.Getenv("MEMORY_DB_PATH")
+	if memoryPath == "" {
+		memoryPath = "memory.db"
+	}
+	memoryStore, err := memory.Open(memoryPath)
+	if err != nil {
+		log.Fatalf("open %s: %v", memoryPath, err)
+	}
+	memory.Register(http.DefaultServeMux, memoryStore)
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	log.Printf("listening on :%s, db %s, tree %s, screen time %s, feed %s, feed sources %s", port, dbPath, treePath, screentimePath, feedPath, sourcesPath)
+	log.Printf("listening on :%s, db %s, tree %s, screen time %s, feed %s, feed sources %s, memory %s", port, dbPath, treePath, screentimePath, feedPath, sourcesPath, memoryPath)
 	// No login, so reject cross-site browser writes (a page Ed visits POSTing to the tailnet URL).
 	// curl and other non-browser clients send no Origin/Sec-Fetch-Site headers and pass.
 	log.Fatal(http.ListenAndServe(":"+port, http.NewCrossOriginProtection().Handler(http.DefaultServeMux)))
